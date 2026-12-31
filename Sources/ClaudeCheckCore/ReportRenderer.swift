@@ -1,0 +1,94 @@
+import Foundation
+
+public enum ReportRenderer {
+    public static func markdown(_ report: ScanReport, includeTitles: Bool) -> String {
+        var lines: [String] = []
+        lines.append("# Claude Desktop local check")
+        lines.append("")
+        lines.append("This report was produced offline. It does not include account IDs, cookie values, or fingerprint hashes.")
+        if includeTitles {
+            lines.append("Chat titles were included because they were explicitly revealed.")
+        } else {
+            lines.append("Chat titles were left out. Reveal them in the app if you want to see what a beacon stored.")
+        }
+        lines.append("")
+        lines.append("Scanned: \(iso(report.scannedAt))")
+        lines.append("")
+        lines.append("## Claude Desktop")
+        lines.append("")
+        if report.install.found {
+            lines.append("- App: \(report.install.path ?? "unknown")")
+            lines.append("- Version: \(report.install.version ?? "unknown")")
+        } else {
+            lines.append("- App: not found")
+        }
+        lines.append("- Update advice: \(report.install.updateAdvice)")
+        for note in report.install.notes {
+            lines.append("- \(note)")
+        }
+        if report.claudeRunning {
+            lines.append("- Claude Desktop was running during this scan. Quit it and scan again for a complete cache read.")
+        }
+        lines.append("")
+
+        if !report.accessIssues.isEmpty {
+            lines.append("## Access")
+            lines.append("")
+            for issue in report.accessIssues {
+                lines.append("- \(issue.path): \(issue.message)")
+            }
+            lines.append("")
+        }
+
+        for check in report.checks {
+            lines.append("## \(check.name)")
+            lines.append("")
+            lines.append("**\(check.status.headline).** \(check.summary)")
+            lines.append("")
+            lines.append(check.explanation)
+            lines.append("")
+            for detail in check.details {
+                lines.append("- \(detail)")
+            }
+            if includeTitles && !check.revealedTitles.isEmpty {
+                lines.append("- Revealed page titles:")
+                for title in check.revealedTitles {
+                    lines.append("  - \(title)")
+                }
+            }
+            if !check.sources.isEmpty {
+                lines.append("- Sources:")
+                for source in check.sources {
+                    lines.append("  - [\(source.title)](\(source.url))")
+                }
+            }
+            lines.append("")
+        }
+
+        if !report.coverageNotes.isEmpty {
+            lines.append("## Coverage")
+            lines.append("")
+            for note in report.coverageNotes {
+                lines.append("- \(note)")
+            }
+            lines.append("")
+        }
+
+        lines.append("Finding nothing is not proof that nothing ran. Logs rotate, records can be deleted, and Claude clears its cache.")
+        lines.append("")
+        return lines.joined(separator: "\n")
+    }
+
+    public static func plainText(_ report: ScanReport, includeTitles: Bool) -> String {
+        markdown(report, includeTitles: includeTitles)
+            .replacingOccurrences(of: "# ", with: "")
+            .replacingOccurrences(of: "## ", with: "")
+            .replacingOccurrences(of: "**", with: "")
+    }
+
+    private static func iso(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.string(from: date)
+    }
+}

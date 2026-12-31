@@ -1,3 +1,144 @@
-# New repo
+# Claude Check
 
-This repo was created by a Cursor cloud agent.
+A read-only macOS app and matching `check.sh` script that look for the Claude Desktop tracking and fingerprinting traces reported in December 2026.
+
+The app is a double-click checker for people who do not want to run a command-line tool. It never deletes, modifies, or uploads Claude files, and it works offline.
+
+**Quit Claude Desktop before scanning.** The cache and local storage can be locked or mid-write while the app is open.
+
+## What it checks
+
+### Installed app and version
+
+Looks for `Claude.app` in `/Applications` and `~/Applications`, reads `CFBundleShortVersionString` from `Info.plist`, and says whether that version is in a documented Umber Finch range.
+
+Umber Finch ranges, from Anthropic, LiteLoaderCC, LayoutXML, and claude-inspector:
+
+- Affected: `19.28495.x`, `19.39161.0`–`19.39161.7`, `19.56994.x`, `20.3155.0`–`20.3155.1`
+- Removed: `20.3155.2` (stable), `19.39161.8` (staggered), `20.9373.0+` (latest)
+- `20.5529.0` was reported on Windows; the checker treats that exact version as affected until a Mac package is shown clean
+
+A higher version number is not enough by itself. The file checks still run.
+
+### Umber Finch
+
+Encrypted device-check module. Sources: [LiteLoaderCC](https://github.com/LiteLoaderCC/claude-risk-control-report), [Anthropic](https://support.claude.com/en/articles/19289096-removing-a-fraud-prevention-test-from-claude), [LayoutXML](https://github.com/LayoutXML/Umber-Finch-check), [claude-inspector](https://github.com/msuiche/claude-inspector).
+
+Looks for:
+
+- loose `Contents/Resources/umber-finch.bin`
+- packed `resources/umber-finch.bin` in `app.asar`, plus wrapper markers `umber-finch`, `umberFinch`, `umberFinchAsk`
+- `~/Library/Application Support/Claude/umber-finch.json` — the app asked the server for permission (**started**)
+- `umber-finch-2.json` — macOS Apple attestation after the server sent the unlock key (**activated**)
+- `[umber-finch] worker forked` in `~/Library/Logs/Claude` (**activated**)
+- `umber-finch-3.json` — the server accepted a report (**ran**)
+
+Anthropic says a file named Umber Finch does not by itself mean data was collected. Record contents can hold keys, so only names and timestamps are shown.
+
+### Glistening Summit
+
+Browser-side report in Claude's bundled web code. Sources: LiteLoaderCC follow-up of 30 December 2026, LayoutXML, [ant-scan](https://github.com/curtis-arch/ant-scan).
+
+Looks for:
+
+- `cai_glistening_summit` and `SendBrowserReport` in `ion-dist.asar` (or `app.asar.unpacked/ion-dist.asar`)
+- Local Storage keys `cai_glistening_summit.next` and `.last`
+- cached web bundles that still contain `cai_glistening_summit`, because Claude can load newer web code than the installed app ships
+
+LiteLoaderCC found the code in `20.3155.2`, switched off in the shipped copy, and gone from `20.10192.0`, `20.10192.1`, and `20.10767.0`. Other flags with `glistening` or `summit` in the name are unrelated.
+
+### Sift
+
+Third-party fraud script. Sources: LiteLoaderCC, [David Bellamy](https://github.com/DavidBellamy/claude-sift-beacon-evidence), LayoutXML, ant-scan.
+
+Looks for:
+
+- `siftBeaconKey`, `siftCdnHost`, `sift_browser_script_kill_switch`, and `s-cdn.anthropic.com` in `ion-dist.asar`
+- Chromium cache entries under `Cache/Cache_Data`, `Cache.noindex/Cache_Data`, and `Partitions/*/Cache`
+- image beacons matching `s-cdn.anthropic.com/images/`
+- cached script URLs `s-cdn.anthropic.com/s.js` and `/js/s-*.js`
+- the `__ssid` cookie, reported only as present or absent
+- beacon dates, counts, and whether a beacon carried an account-ID field or a chat address
+
+Chat titles from the `t=` parameter stay hidden until you reveal them in the app or pass `--reveal-titles` to `check.sh`. Account IDs, cookie values, and fingerprint hashes are never displayed.
+
+### Related named components
+
+- `console_mellow_thicket` and `verification_portal_dapper_pebble`, sibling flags reported next to Glistening Summit
+- `browser_report` / `js.hcaptcha.com`, which claude-inspector reports separately from the Umber Finch verdict
+
+Android, iOS, Claude Code, and ordinary telemetry such as Sentry or Datadog are out of scope.
+
+## Privacy
+
+By default the app and script follow the same stance as LayoutXML, ant-scan, and claude-inspector:
+
+- no raw account IDs
+- no cookie values
+- no fingerprint hashes
+- chat titles only after an explicit reveal
+
+Exported reports omit titles unless you revealed them first.
+
+If macOS blocks `~/Library/Application Support/Claude`, the app explains how to grant Full Disk Access and lets you choose the folder yourself.
+
+## Build and run
+
+Requires macOS 13 or later and Xcode or the Swift toolchain.
+
+```bash
+swift test
+./Scripts/build-app.sh
+open ClaudeCheck.app
+```
+
+`Scripts/build-app.sh` ad-hoc signs the app with `codesign --sign -`. That is enough to launch a local build. It is not a Developer ID signature and it is not notarized.
+
+To distribute outside this Mac you would:
+
+1. Sign with a Developer ID Application certificate: `codesign --force --options runtime --sign "Developer ID Application: …" ClaudeCheck.app`
+2. Submit with `xcrun notarytool submit` and staple with `xcrun stapler staple`
+
+This project does not do that.
+
+### Terminal
+
+```bash
+./check.sh
+./check.sh --reveal-titles
+./check.sh --data-dir "/path/to/Claude" --log-dir "/path/to/Logs/Claude" --app "/path/to/Claude.app"
+```
+
+`check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
+
+- `0` — scan finished, no named traces found
+- `1` — scan finished, at least one named trace found
+- `2` — scan incomplete
+- `3` — Claude.app and leftover data were both missing
+
+## Tests
+
+```bash
+swift test
+shellcheck check.sh Scripts/build-app.sh
+```
+
+Unit tests cover version-range logic, Chromium cache parsing, Umber Finch record parsing, log parsing, asar header lookup, and report redaction. Fixtures include a synthetic beacon and the published Bellamy cache file.
+
+## Credits
+
+Detection coverage was cross-checked against these existing tools. Their code was not copied.
+
+- [LayoutXML/Umber-Finch-check](https://github.com/LayoutXML/Umber-Finch-check) — Umber Finch stages, Glistening Summit storage keys, Sift cache counts. No license file was published; this project does not reuse its source.
+- [curtis-arch/ant-scan](https://github.com/curtis-arch/ant-scan) — macOS cache locations, asar payload lookup, LevelDB keys, redaction rules. MIT.
+- [msuiche/claude-inspector](https://github.com/msuiche/claude-inspector) — Umber Finch install markers, record stages, and log coverage. MIT.
+
+Primary reports:
+
+- [LiteLoaderCC/claude-risk-control-report](https://github.com/LiteLoaderCC/claude-risk-control-report)
+- [DavidBellamy/claude-sift-beacon-evidence](https://github.com/DavidBellamy/claude-sift-beacon-evidence)
+- [Anthropic help article](https://support.claude.com/en/articles/19289096-removing-a-fraud-prevention-test-from-claude)
+
+## Limits
+
+Finding nothing is not proof that nothing ran. Logs rotate, records can be deleted, and Claude clears its cache. Absence from the installed package does not prove the live claude.ai site is free of the same web code. This checker cannot say what an Umber Finch or Glistening Summit report contained.
