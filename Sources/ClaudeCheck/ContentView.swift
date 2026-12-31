@@ -111,7 +111,7 @@ struct ContentView: View {
         let foundCount = rows.filter(\.found).count
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                verdict(foundCount: foundCount, versionNeedsUpdate: rows[0].found)
+                verdict(foundCount: foundCount, rows: rows)
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         glanceRow(row)
@@ -136,7 +136,7 @@ struct ContentView: View {
         }
     }
 
-    private func verdict(foundCount: Int, versionNeedsUpdate: Bool) -> some View {
+    private func verdict(foundCount: Int, rows: [GlanceRow]) -> some View {
         let clear = foundCount == 0
         return VStack(spacing: 8) {
             Image(systemName: clear ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
@@ -147,18 +147,32 @@ struct ContentView: View {
             Text(clear ? "No Claude tracking found on this Mac" : "Found \(foundCount) of 5")
                 .font(.title2.weight(.bold))
                 .multilineTextAlignment(.center)
-            Text(clear ? "The five checks below came back clean." : nextStep(versionNeedsUpdate: versionNeedsUpdate))
+            Text(clear ? "The five checks below came back clean." : nextStep(rows))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
     }
 
-    private func nextStep(versionNeedsUpdate: Bool) -> String {
-        versionNeedsUpdate ? "Update Claude to remove them." : "Open a row to see what was found."
+    private func nextStep(_ rows: [GlanceRow]) -> String {
+        func found(_ id: String) -> Bool {
+            rows.first { $0.id == id }?.found == true
+        }
+        var lines: [String] = []
+        if found("version") || found("umber-finch") || found("glistening-summit") {
+            lines.append("Update Claude to remove the hidden checks.")
+        }
+        if found("sift") {
+            lines.append("Sift is still in current versions; updating won't remove it.")
+        }
+        if lines.isEmpty {
+            return "Open a row to see what was found."
+        }
+        return lines.joined(separator: " ")
     }
 
     private func glanceRow(_ row: GlanceRow) -> some View {

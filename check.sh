@@ -400,10 +400,18 @@ mark "$RELATED_FOUND" "Related markers" "not found" "found"
 
 if [[ "$FOUND_COUNT" -eq 0 ]]; then
   printf '%s\n' "No Claude tracking found on this Mac"
-elif [[ "$VERSION_FOUND" -eq 1 ]]; then
-  printf 'Found %s of 5. Update Claude to remove them.\n' "$FOUND_COUNT"
 else
-  printf 'Found %s of 5. Open the details for what was found.\n' "$FOUND_COUNT"
+  SUMMARY=""
+  if [[ "$VERSION_FOUND" -eq 1 || "$UMBER_FOUND" -eq 1 || "$SUMMIT_FOUND" -eq 1 ]]; then
+    SUMMARY="Update Claude to remove the hidden checks."
+  fi
+  if [[ "$SIFT_FOUND" -eq 1 ]]; then
+    SUMMARY="${SUMMARY:+$SUMMARY }Sift is still in current versions; updating won't remove it."
+  fi
+  if [[ -z "$SUMMARY" ]]; then
+    SUMMARY="Open the details for what was found."
+  fi
+  printf 'Found %s of 5. %s\n' "$FOUND_COUNT" "$SUMMARY"
 fi
 
 if [[ "$VERBOSE" -eq 1 ]]; then
