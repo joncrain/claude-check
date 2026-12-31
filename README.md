@@ -88,7 +88,7 @@ If macOS blocks `~/Library/Application Support/Claude`, the app explains how to 
 
 ## Build and run
 
-Requires macOS 13 or later and Xcode or the Swift toolchain. The app, tests, build scripts, and `check.sh` use Swift and built-in macOS tools only.
+Requires macOS 13.0 or later and Xcode or the Swift toolchain. The app, tests, build scripts, and `check.sh` use Swift and built-in macOS tools only.
 
 ```bash
 swift test
@@ -96,9 +96,15 @@ swift test
 open ClaudeCheck.app
 ```
 
-The app name is Claude Check. If that ever changes, edit `Config/AppIdentity.sh` and rebuild.
+`Scripts/build-app.sh` builds a universal `arm64` and `x86_64` app with an explicit minimum of macOS 13.0, then ad-hoc signs it with `codesign --sign -`. That is enough to launch a local build. It is not a Developer ID signature and it is not notarized.
 
-`Scripts/build-app.sh` ad-hoc signs the app with `codesign --sign -`. That is enough to launch a local build. It is not a Developer ID signature and it is not notarized.
+To share the app, zip the bundle so it stays intact:
+
+```bash
+ditto -c -k --keepParent ClaudeCheck.app ClaudeCheck.zip
+```
+
+The app name is Claude Check. If that ever changes, edit `Config/AppIdentity.sh` and rebuild.
 
 To distribute outside this Mac you would:
 
