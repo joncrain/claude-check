@@ -8,9 +8,9 @@ struct ClaudeCheckApp: App {
     var body: some Scene {
         WindowGroup(AppIdentity.displayName) {
             ContentView()
-                .frame(minWidth: 400, minHeight: 420)
+                .frame(minWidth: 460, minHeight: 480)
         }
-        .defaultSize(width: 440, height: 620)
+        .defaultSize(width: 520, height: 680)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -32,6 +32,11 @@ struct ClaudeCheckApp: App {
                     NotificationCenter.default.post(name: .chooseClaudeCheckApp, object: nil)
                 }
             }
+            CommandGroup(replacing: .help) {
+                Button("About the Research") {
+                    NotificationCenter.default.post(name: .showClaudeCheckCredits, object: nil)
+                }
+            }
         }
     }
 }
@@ -41,6 +46,7 @@ extension Notification.Name {
     static let chooseClaudeCheckDataFolder = Notification.Name("chooseClaudeCheckDataFolder")
     static let chooseClaudeCheckApp = Notification.Name("chooseClaudeCheckApp")
     static let scanClaudeCheck = Notification.Name("scanClaudeCheck")
+    static let showClaudeCheckCredits = Notification.Name("showClaudeCheckCredits")
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -49,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {
             guard let window = NSApp.windows.first else { return }
-            window.setContentSize(NSSize(width: 440, height: 620))
+            window.setContentSize(NSSize(width: 520, height: 680))
             window.center()
         }
     }

@@ -4,6 +4,8 @@ import ClaudeCheckCore
 struct ContentView: View {
     @StateObject private var model = ScanViewModel()
     @State private var scanPulse = false
+    @State private var expandedRows: Set<String> = []
+    @State private var showCredits = false
 
     var body: some View {
         Group {
@@ -27,6 +29,14 @@ struct ContentView: View {
                 .disabled(model.isScanning || model.report == nil)
                 .help("Scan again")
             }
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    showCredits = true
+                } label: {
+                    Label("Credits", systemImage: "info.circle")
+                }
+                .help("About the research")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     model.exportReport()
@@ -37,8 +47,17 @@ struct ContentView: View {
                 .help("Export a Markdown report")
             }
         }
+        .sheet(isPresented: $showCredits) {
+            CreditsView()
+        }
         .onAppear {
             model.applyLaunchArguments()
+            if let row = launchValue("--expand") {
+                expandedRows.insert(row)
+            }
+            if CommandLine.arguments.contains("--credits") {
+                showCredits = true
+            }
             if CommandLine.arguments.contains("--autoscan") {
                 model.scan()
             }
@@ -55,20 +74,23 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .chooseClaudeCheckApp)) { _ in
             model.chooseApp()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .showClaudeCheckCredits)) { _ in
+            showCredits = true
+        }
     }
 
     private var hero: some View {
         VStack(spacing: 18) {
             Spacer()
             Image(systemName: "checkmark.shield.fill")
-                .font(.system(size: 64, weight: .semibold))
+                .font(.system(size: 68, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             Text("Check whether Claude Desktop tracked this Mac")
-                .font(.title2.weight(.semibold))
+                .font(.title.weight(.semibold))
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 320)
+                .frame(maxWidth: 400)
             Button("Scan") {
                 model.scan()
             }
@@ -76,7 +98,7 @@ struct ContentView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             Text("Quit Claude first")
-                .font(.callout)
+                .font(.body)
                 .foregroundStyle(.secondary)
             Spacer()
         }
@@ -87,7 +109,7 @@ struct ContentView: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "checkmark.shield.fill")
-                .font(.system(size: 56, weight: .semibold))
+                .font(.system(size: 60, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
                 .opacity(scanPulse ? 0.45 : 1)
@@ -97,9 +119,9 @@ struct ContentView: View {
             ProgressView()
                 .controlSize(.regular)
             Text("Scanning this Mac…")
-                .font(.headline)
+                .font(.title3)
             Text("Quit Claude first")
-                .font(.callout)
+                .font(.body)
                 .foregroundStyle(.secondary)
             Spacer()
         }
@@ -116,7 +138,7 @@ struct ContentView: View {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         glanceRow(row)
                         if index < rows.count - 1 {
-                            Divider().padding(.leading, 44)
+                            Divider().padding(.leading, 48)
                         }
                     }
                 }
@@ -128,7 +150,7 @@ struct ContentView: View {
                 )
                 if let export = model.exportMessage {
                     Text(export)
-                        .font(.caption)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -140,18 +162,18 @@ struct ContentView: View {
         let clear = foundCount == 0
         return VStack(spacing: 8) {
             Image(systemName: clear ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
-                .font(.system(size: 42, weight: .semibold))
+                .font(.system(size: 48, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(clear ? Color.green : Color.red)
                 .accessibilityHidden(true)
             Text(clear ? "No Claude tracking found on this Mac" : "Found \(foundCount) of 5")
-                .font(.title2.weight(.bold))
+                .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)
             Text(clear ? "The five checks below came back clean." : nextStep(rows))
-                .font(.callout)
+                .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
+                .frame(maxWidth: 440)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -176,20 +198,23 @@ struct ContentView: View {
     }
 
     private func glanceRow(_ row: GlanceRow) -> some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 6) {
+        DisclosureGroup(isExpanded: expansion(for: row.id)) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(row.details.enumerated()), id: \.offset) { _, line in
                     Text(line)
-                        .font(.caption)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                }
+                if !row.foundBy.isEmpty {
+                    foundByLine(row.foundBy)
                 }
                 if row.id == "sift" && !row.titles.isEmpty {
                     Toggle("Reveal chat titles", isOn: $model.revealTitles)
                     if model.revealTitles {
                         ForEach(Array(row.titles.enumerated()), id: \.offset) { _, title in
                             Text(title)
-                                .font(.caption.monospaced())
+                                .font(.body.monospaced())
                         }
                     }
                 }
@@ -199,27 +224,56 @@ struct ContentView: View {
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: row.found ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(row.found ? Color.red : Color.green)
-                    .frame(width: 24)
+                    .frame(width: 26)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.name)
-                        .font(.body.weight(.medium))
+                        .font(.title3.weight(.semibold))
                     Text(row.subtitle)
-                        .font(.caption)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Text(row.statusWord)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(row.found ? Color.red : Color.green)
+                    .lineLimit(1)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 10)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(row.name), \(row.statusWord)")
         }
         .padding(.horizontal, 12)
+    }
+
+    private func foundByLine(_ links: [SourceLink]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("Found by")
+                .font(.body.weight(.semibold))
+            ForEach(Array(links.enumerated()), id: \.element.id) { index, link in
+                if index > 0 {
+                    Text("·")
+                        .foregroundStyle(.secondary)
+                }
+                Link(link.title, destination: URL(string: link.url)!)
+                    .font(.body)
+            }
+        }
+    }
+
+    private func expansion(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { expandedRows.contains(id) },
+            set: { isExpanded in
+                if isExpanded {
+                    expandedRows.insert(id)
+                } else {
+                    expandedRows.remove(id)
+                }
+            }
+        )
     }
 
     private func glanceRows(_ report: ScanReport) -> [GlanceRow] {
@@ -238,7 +292,8 @@ struct ContentView: View {
                 subtitle: "Hidden device scanner",
                 found: isFound(report, id: "umber-finch"),
                 statusWord: isFound(report, id: "umber-finch") ? "Found" : "Not found",
-                details: checkDetails(report, id: "umber-finch")
+                details: checkDetails(report, id: "umber-finch"),
+                foundBy: [Sources.liteLoader]
             ),
             GlanceRow(
                 id: "glistening-summit",
@@ -246,7 +301,8 @@ struct ContentView: View {
                 subtitle: "Browser report code",
                 found: isFound(report, id: "glistening-summit"),
                 statusWord: isFound(report, id: "glistening-summit") ? "Found" : "Not found",
-                details: checkDetails(report, id: "glistening-summit")
+                details: checkDetails(report, id: "glistening-summit"),
+                foundBy: [Sources.liteLoader]
             ),
             GlanceRow(
                 id: "sift",
@@ -255,7 +311,8 @@ struct ContentView: View {
                 found: isFound(report, id: "sift"),
                 statusWord: isFound(report, id: "sift") ? "Found" : "Not found",
                 details: checkDetails(report, id: "sift"),
-                titles: report.checks.first { $0.id == "sift" }?.revealedTitles ?? []
+                titles: report.checks.first { $0.id == "sift" }?.revealedTitles ?? [],
+                foundBy: [Sources.liteLoader, Sources.bellamy]
             ),
             GlanceRow(
                 id: "related",
@@ -307,7 +364,6 @@ struct ContentView: View {
         guard let check = report.checks.first(where: { $0.id == id }) else { return [] }
         var lines = [check.status.headline, check.summary, check.explanation]
         lines.append(contentsOf: check.details)
-        lines.append(contentsOf: check.sources.map { "\($0.title): \($0.url)" })
         return lines
     }
 
@@ -323,6 +379,12 @@ struct ContentView: View {
             .flatMap { checkDetails(report, id: $0.id) }
         return lines.isEmpty ? ["The bundled web archive was not available for related markers."] : lines
     }
+
+    private func launchValue(_ flag: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
 }
 
 private struct GlanceRow: Identifiable {
@@ -333,4 +395,72 @@ private struct GlanceRow: Identifiable {
     var statusWord: String
     var details: [String]
     var titles: [String] = []
+    var foundBy: [SourceLink] = []
+}
+
+struct CreditsView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("About the research")
+                .font(.title.weight(.bold))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("These GitHub reports documented the checks. The command-line tools below were used to cross-check coverage. Their code was not copied.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    creditGroup(
+                        title: "Found by",
+                        links: [
+                            (Sources.liteLoader, "Umber Finch, Glistening Summit, and the 30 December 2026 Sift follow-up"),
+                            (Sources.bellamy, "Claude Desktop Sift cache evidence")
+                        ]
+                    )
+                    creditGroup(
+                        title: "Cross-checked against",
+                        links: [
+                            (Sources.layoutXML, "Umber Finch stages, Glistening Summit storage keys, Sift cache counts"),
+                            (Sources.antScan, "macOS cache locations, local storage keys, redaction rules"),
+                            (Sources.inspector, "Umber Finch install markers, records, and logs")
+                        ]
+                    )
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Done") {
+                    dismissCredits()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 480, height: 600)
+    }
+
+    private func dismissCredits() {
+        dismiss()
+    }
+
+    private func creditGroup(title: String, links: [(SourceLink, String)]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+            ForEach(links, id: \.0.id) { link, note in
+                VStack(alignment: .leading, spacing: 1) {
+                    Link(link.title, destination: URL(string: link.url)!)
+                        .font(.body.weight(.medium))
+                    Text(note)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                    Text(link.url)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+    }
 }

@@ -182,11 +182,11 @@ public struct ScanPaths: Sendable, Equatable {
 
 public enum Sources {
     public static let liteLoader = SourceLink(
-        title: "LiteLoaderCC risk-control report",
+        title: "LiteLoaderCC",
         url: "https://github.com/LiteLoaderCC/claude-risk-control-report"
     )
     public static let bellamy = SourceLink(
-        title: "David Bellamy Sift cache evidence",
+        title: "David Bellamy",
         url: "https://github.com/DavidBellamy/claude-sift-beacon-evidence"
     )
     public static let layoutXML = SourceLink(

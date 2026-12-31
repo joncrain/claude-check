@@ -419,6 +419,16 @@ if [[ "$VERBOSE" -eq 1 ]]; then
   for line in "${DETAILS[@]+"${DETAILS[@]}"}"; do
     printf '%s\n' "$line"
   done
+  printf '\n'
+  printf '%s\n' "Found by:"
+  printf '%s\n' "  Umber Finch: https://github.com/LiteLoaderCC/claude-risk-control-report"
+  printf '%s\n' "  Glistening Summit: https://github.com/LiteLoaderCC/claude-risk-control-report"
+  printf '%s\n' "  Sift: https://github.com/LiteLoaderCC/claude-risk-control-report"
+  printf '%s\n' "  Sift cache evidence: https://github.com/DavidBellamy/claude-sift-beacon-evidence"
+  printf '%s\n' "Cross-checked against:"
+  printf '%s\n' "  https://github.com/LayoutXML/Umber-Finch-check"
+  printf '%s\n' "  https://github.com/curtis-arch/ant-scan"
+  printf '%s\n' "  https://github.com/msuiche/claude-inspector"
 fi
 
 if [[ "$INCOMPLETE" -eq 1 ]]; then

@@ -6,7 +6,7 @@ The app is a double-click checker for people who do not want to run a command-li
 
 **Quit Claude Desktop before scanning.** The cache and local storage can be locked or mid-write while the app is open.
 
-Before a scan, the app shows a Scan button and a reminder to quit Claude first. After a scan, a verdict header says whether anything was found. Each check is one row with a symbol, a short description, and the words **Not found**, **Found**, **Up to date**, or **Update needed**. Open a row for the explanation, evidence, and source links. Chat titles stay hidden until you reveal them. Export is in the toolbar and the File menu.
+Before a scan, the app shows a Scan button and a reminder to quit Claude first. After a scan, a verdict header says whether anything was found. Each check is one row with a symbol, a short description, and the words **Not found**, **Found**, **Up to date**, or **Update needed**. Open a row for the explanation, evidence, and a **Found by** line with links to the researchers' GitHub reports. Chat titles stay hidden until you reveal them. Export is in the toolbar and the File menu. Credits, also under Help → About the Research, lists the discovery repos and the command-line checkers this app cross-checked against.
 
 The display name and bundle name live in `Config/AppIdentity.sh`. The current name is Claude Check. The build script writes those values into the app and into `Sources/ClaudeCheck/AppIdentity.swift`.
 
@@ -122,7 +122,7 @@ This project does not do that.
 ./check.sh --data-dir "/path/to/Claude" --log-dir "/path/to/Logs/Claude" --app "/path/to/Claude.app"
 ```
 
-By default `check.sh` prints one line per check, such as `✅ Umber Finch: not found` or `❌ Sift: found`, then a summary line. `--verbose` adds the evidence details. `check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
+By default `check.sh` prints one line per check, such as `✅ Umber Finch: not found` or `❌ Sift: found`, then a summary line. `--verbose` adds the evidence details and the research links. `check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
 
 - `0` — scan finished, no named traces found
 - `1` — scan finished, at least one named trace found
@@ -140,17 +140,18 @@ Unit tests cover version-range logic, Chromium cache parsing, Umber Finch record
 
 ## Credits
 
+Found by:
+
+- Umber Finch and Glistening Summit: [LiteLoaderCC/claude-risk-control-report](https://github.com/LiteLoaderCC/claude-risk-control-report)
+- Sift: the same [LiteLoaderCC report](https://github.com/LiteLoaderCC/claude-risk-control-report), including its 30 December 2026 Sift follow-up, and David Bellamy's cache evidence at [DavidBellamy/claude-sift-beacon-evidence](https://github.com/DavidBellamy/claude-sift-beacon-evidence)
+
 Detection coverage was cross-checked against these existing tools. Their code was not copied.
 
 - [LayoutXML/Umber-Finch-check](https://github.com/LayoutXML/Umber-Finch-check) — Umber Finch stages, Glistening Summit storage keys, Sift cache counts. No license file was published; this project does not reuse its source.
 - [curtis-arch/ant-scan](https://github.com/curtis-arch/ant-scan) — macOS cache locations, asar payload lookup, LevelDB keys, redaction rules. MIT.
 - [msuiche/claude-inspector](https://github.com/msuiche/claude-inspector) — Umber Finch install markers, record stages, and log coverage. MIT.
 
-Primary reports:
-
-- [LiteLoaderCC/claude-risk-control-report](https://github.com/LiteLoaderCC/claude-risk-control-report)
-- [DavidBellamy/claude-sift-beacon-evidence](https://github.com/DavidBellamy/claude-sift-beacon-evidence)
-- [Anthropic help article](https://support.claude.com/en/articles/19289096-removing-a-fraud-prevention-test-from-claude)
+Also: [Anthropic help article](https://support.claude.com/en/articles/19289096-removing-a-fraud-prevention-test-from-claude)
 
 ## Limits
 
