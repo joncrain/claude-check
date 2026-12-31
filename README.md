@@ -2,6 +2,18 @@
 
 A read-only macOS app and matching `check.sh` script that look for the Claude Desktop tracking and fingerprinting traces reported in December 2026.
 
+![Claude Check before a scan](docs/images/hero.png)
+
+The screenshots below use fixture data only. They do not contain a real chat title, account ID, session ID, or cookie.
+
+| All clear | Findings |
+| --- | --- |
+| ![All-clear result from fixture data](docs/images/all-clear.png) | ![Findings result from fixture data](docs/images/findings.png) |
+
+| Expanded row | Dark mode |
+| --- | --- |
+| ![Expanded Sift row with Found by links](docs/images/found-by.png) | ![Findings result in dark mode](docs/images/findings-dark.png) |
+
 The app is a double-click checker for people who do not want to run a command-line tool. It never deletes, modifies, or uploads Claude files, and it works offline.
 
 **Quit Claude Desktop before scanning.** The cache and local storage can be locked or mid-write while the app is open.
