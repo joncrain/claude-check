@@ -8,9 +8,10 @@ struct ClaudeCheckApp: App {
     var body: some Scene {
         WindowGroup(AppIdentity.displayName) {
             ContentView()
-                .frame(minWidth: 340, minHeight: 240)
+                .frame(minWidth: 400, minHeight: 420)
         }
-        .defaultSize(width: 380, height: 280)
+        .defaultSize(width: 440, height: 620)
+        .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .saveItem) {
@@ -20,6 +21,10 @@ struct ClaudeCheckApp: App {
                 .keyboardShortcut("e", modifiers: [.command])
             }
             CommandMenu("Scan") {
+                Button("Scan This Mac") {
+                    NotificationCenter.default.post(name: .scanClaudeCheck, object: nil)
+                }
+                .keyboardShortcut("r", modifiers: [.command])
                 Button("Choose Data Folder…") {
                     NotificationCenter.default.post(name: .chooseClaudeCheckDataFolder, object: nil)
                 }
@@ -35,6 +40,7 @@ extension Notification.Name {
     static let exportClaudeCheckReport = Notification.Name("exportClaudeCheckReport")
     static let chooseClaudeCheckDataFolder = Notification.Name("chooseClaudeCheckDataFolder")
     static let chooseClaudeCheckApp = Notification.Name("chooseClaudeCheckApp")
+    static let scanClaudeCheck = Notification.Name("scanClaudeCheck")
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -43,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {
             guard let window = NSApp.windows.first else { return }
-            window.setContentSize(NSSize(width: 380, height: 280))
+            window.setContentSize(NSSize(width: 440, height: 620))
             window.center()
         }
     }

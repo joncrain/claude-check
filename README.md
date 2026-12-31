@@ -6,7 +6,7 @@ The app is a double-click checker for people who do not want to run a command-li
 
 **Quit Claude Desktop before scanning.** The cache and local storage can be locked or mid-write while the app is open.
 
-After a scan, each check is one row with a green or red dot. Green means nothing was found. Red means something was found. Open a row for the explanation, evidence, and source links. Chat titles stay hidden until you reveal them.
+Before a scan, the app shows a Scan button and a reminder to quit Claude first. After a scan, a verdict header says whether anything was found. Each check is one row with a symbol, a short description, and the words **Not found**, **Found**, **Up to date**, or **Update needed**. Open a row for the explanation, evidence, and source links. Chat titles stay hidden until you reveal them. Export is in the toolbar and the File menu.
 
 The display name and bundle name live in `Config/AppIdentity.sh`. The current name is Claude Check. The build script writes those values into the app and into `Sources/ClaudeCheck/AppIdentity.swift`.
 
@@ -116,7 +116,7 @@ This project does not do that.
 ./check.sh --data-dir "/path/to/Claude" --log-dir "/path/to/Logs/Claude" --app "/path/to/Claude.app"
 ```
 
-By default `check.sh` prints one line per check with a green or red marker. `--verbose` adds the evidence details. `check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
+By default `check.sh` prints one line per check, such as `✅ Umber Finch: not found` or `❌ Sift: found`, then a summary line. `--verbose` adds the evidence details. `check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
 
 - `0` — scan finished, no named traces found
 - `1` — scan finished, at least one named trace found

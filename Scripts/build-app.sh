@@ -17,6 +17,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/${APP_BUNDLE_NAME}"
 chmod +x "$APP/Contents/MacOS/${APP_BUNDLE_NAME}"
+/usr/bin/swift "$ROOT/Scripts/make-icon.swift" "$APP/Contents/Resources/AppIcon.icns"
 
 /usr/bin/plutil -create xml1 "$APP/Contents/Info.plist"
 /usr/bin/plutil -insert CFBundleDevelopmentRegion -string "en" "$APP/Contents/Info.plist"
@@ -32,6 +33,7 @@ chmod +x "$APP/Contents/MacOS/${APP_BUNDLE_NAME}"
 /usr/bin/plutil -insert NSHighResolutionCapable -bool YES "$APP/Contents/Info.plist"
 /usr/bin/plutil -insert NSPrincipalClass -string "NSApplication" "$APP/Contents/Info.plist"
 /usr/bin/plutil -insert LSApplicationCategoryType -string "public.app-category.utilities" "$APP/Contents/Info.plist"
+/usr/bin/plutil -insert CFBundleIconFile -string "AppIcon" "$APP/Contents/Info.plist"
 
 # Ad-hoc sign so Gatekeeper on this Mac can launch the local build.
 codesign --force --sign - "$APP"

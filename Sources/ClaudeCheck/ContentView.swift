@@ -3,23 +3,48 @@ import ClaudeCheckCore
 
 struct ContentView: View {
     @StateObject private var model = ScanViewModel()
+    @State private var scanPulse = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            if let report = model.report {
+        Group {
+            if model.isScanning {
+                scanningState
+            } else if let report = model.report {
                 results(report)
+            } else {
+                hero
             }
-            Spacer(minLength: 0)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    model.scan()
+                } label: {
+                    Label("Scan", systemImage: "arrow.clockwise")
+                }
+                .disabled(model.isScanning || model.report == nil)
+                .help("Scan again")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    model.exportReport()
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .disabled(model.report == nil || model.isScanning)
+                .help("Export a Markdown report")
+            }
+        }
         .onAppear {
             model.applyLaunchArguments()
             if CommandLine.arguments.contains("--autoscan") {
                 model.scan()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .scanClaudeCheck)) { _ in
+            model.scan()
         }
         .onReceive(NotificationCenter.default.publisher(for: .exportClaudeCheckReport)) { _ in
             model.exportReport()
@@ -32,92 +57,208 @@ struct ContentView: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text("Quit Claude, then scan this Mac.")
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            if model.report != nil {
-                Button("Export") { model.exportReport() }
-                    .disabled(model.isScanning)
-                    .controlSize(.small)
-            }
-            Button(model.isScanning ? "Scanning…" : "Scan") {
+    private var hero: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image(systemName: "checkmark.shield.fill")
+                .font(.system(size: 64, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            Text("Check whether Claude Desktop tracked this Mac")
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320)
+            Button("Scan") {
                 model.scan()
             }
             .keyboardShortcut(.defaultAction)
-            .disabled(model.isScanning)
             .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            Text("Quit Claude first")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Spacer()
         }
+        .padding(28)
+    }
+
+    private var scanningState: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "checkmark.shield.fill")
+                .font(.system(size: 56, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tint)
+                .opacity(scanPulse ? 0.45 : 1)
+                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: scanPulse)
+                .onAppear { scanPulse = true }
+                .onDisappear { scanPulse = false }
+            ProgressView()
+                .controlSize(.regular)
+            Text("Scanning this Mac…")
+                .font(.headline)
+            Text("Quit Claude first")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(28)
     }
 
     private func results(_ report: ScanReport) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            glanceRow(
-                name: "Installed version",
-                found: versionFound(report),
-                details: versionDetails(report)
-            )
-            glanceRow(
-                name: "Umber Finch",
-                found: isFound(report, id: "umber-finch"),
-                details: checkDetails(report, id: "umber-finch")
-            )
-            glanceRow(
-                name: "Glistening Summit",
-                found: isFound(report, id: "glistening-summit"),
-                details: checkDetails(report, id: "glistening-summit")
-            )
-            glanceRow(
-                name: "Sift",
-                found: isFound(report, id: "sift"),
-                details: checkDetails(report, id: "sift"),
-                titles: report.checks.first { $0.id == "sift" }?.revealedTitles ?? []
-            )
-            glanceRow(
-                name: "Related markers",
-                found: relatedFound(report),
-                details: relatedDetails(report)
-            )
-            if let export = model.exportMessage {
-                Text(export)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        let rows = glanceRows(report)
+        let foundCount = rows.filter(\.found).count
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                verdict(foundCount: foundCount, versionNeedsUpdate: rows[0].found)
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        glanceRow(row)
+                        if index < rows.count - 1 {
+                            Divider().padding(.leading, 44)
+                        }
+                    }
+                }
+                .background(Color(nsColor: .controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                )
+                if let export = model.exportMessage {
+                    Text(export)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .padding(20)
         }
     }
 
-    private func glanceRow(name: String, found: Bool, details: [String], titles: [String] = []) -> some View {
+    private func verdict(foundCount: Int, versionNeedsUpdate: Bool) -> some View {
+        let clear = foundCount == 0
+        return VStack(spacing: 8) {
+            Image(systemName: clear ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
+                .font(.system(size: 42, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(clear ? Color.green : Color.red)
+                .accessibilityHidden(true)
+            Text(clear ? "No Claude tracking found on this Mac" : "Found \(foundCount) of 5")
+                .font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+            Text(clear ? "The five checks below came back clean." : nextStep(versionNeedsUpdate: versionNeedsUpdate))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func nextStep(versionNeedsUpdate: Bool) -> String {
+        versionNeedsUpdate ? "Update Claude to remove them." : "Open a row to see what was found."
+    }
+
+    private func glanceRow(_ row: GlanceRow) -> some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(details.enumerated()), id: \.offset) { _, line in
+                ForEach(Array(row.details.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
-                if name == "Sift" && !titles.isEmpty {
+                if row.id == "sift" && !row.titles.isEmpty {
                     Toggle("Reveal chat titles", isOn: $model.revealTitles)
                     if model.revealTitles {
-                        ForEach(Array(titles.enumerated()), id: \.offset) { _, title in
+                        ForEach(Array(row.titles.enumerated()), id: \.offset) { _, title in
                             Text(title)
                                 .font(.caption.monospaced())
                         }
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 6)
+            .padding(.bottom, 4)
         } label: {
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(found ? Color.red : Color.green)
-                    .frame(width: 18, height: 18)
-                    .accessibilityLabel(found ? "Something found" : "Nothing found")
-                Text(name)
-                Spacer()
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: row.found ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(row.found ? Color.red : Color.green)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name)
+                        .font(.body.weight(.medium))
+                    Text(row.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text(row.statusWord)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(row.found ? Color.red : Color.green)
             }
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(row.name), \(row.statusWord)")
         }
+        .padding(.horizontal, 12)
+    }
+
+    private func glanceRows(_ report: ScanReport) -> [GlanceRow] {
+        [
+            GlanceRow(
+                id: "version",
+                name: "Installed version",
+                subtitle: versionSubtitle(report),
+                found: versionFound(report),
+                statusWord: versionFound(report) ? "Update needed" : (report.install.found ? "Up to date" : "Not found"),
+                details: versionDetails(report)
+            ),
+            GlanceRow(
+                id: "umber-finch",
+                name: "Umber Finch",
+                subtitle: "Hidden device scanner",
+                found: isFound(report, id: "umber-finch"),
+                statusWord: isFound(report, id: "umber-finch") ? "Found" : "Not found",
+                details: checkDetails(report, id: "umber-finch")
+            ),
+            GlanceRow(
+                id: "glistening-summit",
+                name: "Glistening Summit",
+                subtitle: "Browser report code",
+                found: isFound(report, id: "glistening-summit"),
+                statusWord: isFound(report, id: "glistening-summit") ? "Found" : "Not found",
+                details: checkDetails(report, id: "glistening-summit")
+            ),
+            GlanceRow(
+                id: "sift",
+                name: "Sift",
+                subtitle: "Third-party fingerprint tracker",
+                found: isFound(report, id: "sift"),
+                statusWord: isFound(report, id: "sift") ? "Found" : "Not found",
+                details: checkDetails(report, id: "sift"),
+                titles: report.checks.first { $0.id == "sift" }?.revealedTitles ?? []
+            ),
+            GlanceRow(
+                id: "related",
+                name: "Related markers",
+                subtitle: "Other check code",
+                found: relatedFound(report),
+                statusWord: relatedFound(report) ? "Found" : "Not found",
+                details: relatedDetails(report)
+            )
+        ]
+    }
+
+    private func versionSubtitle(_ report: ScanReport) -> String {
+        if let version = report.install.version, !version.isEmpty {
+            return version
+        }
+        return report.install.found ? "Version unknown" : "Claude.app not installed"
     }
 
     private func versionFound(_ report: ScanReport) -> Bool {
@@ -168,4 +309,14 @@ struct ContentView: View {
             .flatMap { checkDetails(report, id: $0.id) }
         return lines.isEmpty ? ["The bundled web archive was not available for related markers."] : lines
     }
+}
+
+private struct GlanceRow: Identifiable {
+    var id: String
+    var name: String
+    var subtitle: String
+    var found: Bool
+    var statusWord: String
+    var details: [String]
+    var titles: [String] = []
 }

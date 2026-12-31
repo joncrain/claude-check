@@ -74,17 +74,19 @@ fi
 mark() {
   local found="$1"
   local name="$2"
+  local clear_word="$3"
+  local found_word="$4"
   if [[ "$found" -eq 1 ]]; then
     if [[ -n "$RED" ]]; then
-      printf '%s●%s %s\n' "$RED" "$RESET" "$name"
+      printf '%s❌%s %s: %s\n' "$RED" "$RESET" "$name" "$found_word"
     else
-      printf 'red ● %s\n' "$name"
+      printf '❌ %s: %s\n' "$name" "$found_word"
     fi
   else
     if [[ -n "$GREEN" ]]; then
-      printf '%s●%s %s\n' "$GREEN" "$RESET" "$name"
+      printf '%s✅%s %s: %s\n' "$GREEN" "$RESET" "$name" "$clear_word"
     else
-      printf 'green ● %s\n' "$name"
+      printf '✅ %s: %s\n' "$name" "$clear_word"
     fi
   fi
 }
@@ -379,11 +381,30 @@ if [[ "$SIFT_BEACONS" -gt 0 || "$SIFT_SCRIPT" -eq 1 || "$SSID" -eq 1 || "$SIFT_C
   FOUND=1
 fi
 
-mark "$VERSION_FOUND" "Installed version"
-mark "$UMBER_FOUND" "Umber Finch"
-mark "$SUMMIT_FOUND" "Glistening Summit"
-mark "$SIFT_FOUND" "Sift"
-mark "$RELATED_FOUND" "Related markers"
+FOUND_COUNT=0
+[[ "$VERSION_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
+[[ "$UMBER_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
+[[ "$SUMMIT_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
+[[ "$SIFT_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
+[[ "$RELATED_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
+
+if [[ "$APP_FOUND" -eq 0 ]]; then
+  mark 0 "Installed version" "not found" "update needed"
+else
+  mark "$VERSION_FOUND" "Installed version" "up to date" "update needed"
+fi
+mark "$UMBER_FOUND" "Umber Finch" "not found" "found"
+mark "$SUMMIT_FOUND" "Glistening Summit" "not found" "found"
+mark "$SIFT_FOUND" "Sift" "not found" "found"
+mark "$RELATED_FOUND" "Related markers" "not found" "found"
+
+if [[ "$FOUND_COUNT" -eq 0 ]]; then
+  printf '%s\n' "No Claude tracking found on this Mac"
+elif [[ "$VERSION_FOUND" -eq 1 ]]; then
+  printf 'Found %s of 5. Update Claude to remove them.\n' "$FOUND_COUNT"
+else
+  printf 'Found %s of 5. Open the details for what was found.\n' "$FOUND_COUNT"
+fi
 
 if [[ "$VERBOSE" -eq 1 ]]; then
   printf '\n'
