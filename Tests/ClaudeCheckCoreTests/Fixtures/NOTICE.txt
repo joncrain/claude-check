@@ -1,6 +1,8 @@
-published-cache-fixture_0 is the published Chromium cache beacon from
-https://github.com/DavidBellamy/claude-sift-beacon-evidence
-SHA-256 ccc793dd6ed197c16f9cdf82435b9e3a77eacec06779a955d269728b92145d0c
+The cache fixtures in this folder are synthetic.
+They use made-up chat titles and identifiers so the parser can be tested
+without storing a real Claude Desktop cache file.
 
-It is included only so the cache parser can be tested against a real Claude Desktop cache file.
-The other fixtures are synthetic and use made-up identifiers.
+A published cache sample from David Bellamy's evidence repo can be dropped
+in locally if you want to compare against a real file. It is not included
+here because that published sample contains a real chat title and account
+identifiers.

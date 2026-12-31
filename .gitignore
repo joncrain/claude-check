@@ -1,8 +1,10 @@
 .build/
 .swiftpm/
 DerivedData/
+build/
 *.app
-ClaudeCheck.zip
+*.zip
+*.dSYM/
 .DS_Store
 xcuserdata/
 *.xcuserstate

@@ -137,7 +137,7 @@ swift test
 shellcheck -x -P . check.sh Scripts/build-app.sh Scripts/sync-identity.sh Config/AppIdentity.sh
 ```
 
-Unit tests cover version-range logic, Chromium cache parsing, Umber Finch record parsing, log parsing, asar header lookup, and report redaction. Fixtures include a synthetic beacon and the published Bellamy cache file.
+Unit tests cover version-range logic, Chromium cache parsing, Umber Finch record parsing, log parsing, asar header lookup, report redaction, and the not-installed and leftover-data cases. Cache fixtures are synthetic.
 
 ## Credits
 
@@ -157,3 +157,7 @@ Also: [Anthropic help article](https://support.claude.com/en/articles/19289096-r
 ## Limits
 
 Finding nothing is not proof that nothing ran. Logs rotate, records can be deleted, and Claude clears its cache. Absence from the installed package does not prove the live claude.ai site is free of the same web code. This checker cannot say what an Umber Finch or Glistening Summit report contained.
+
+## License
+
+MIT. See `LICENSE`.
