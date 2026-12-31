@@ -6,6 +6,10 @@ The app is a double-click checker for people who do not want to run a command-li
 
 **Quit Claude Desktop before scanning.** The cache and local storage can be locked or mid-write while the app is open.
 
+After a scan, each check is one row with a green or red dot. Green means nothing was found. Red means something was found. Open a row for the explanation, evidence, and source links. Chat titles stay hidden until you reveal them.
+
+The display name and bundle name live in `Config/AppIdentity.sh`. The current name is Claude Check. The build script writes those values into the app and into `Sources/ClaudeCheck/AppIdentity.swift`.
+
 ## What it checks
 
 ### Installed app and version
@@ -84,13 +88,15 @@ If macOS blocks `~/Library/Application Support/Claude`, the app explains how to 
 
 ## Build and run
 
-Requires macOS 13 or later and Xcode or the Swift toolchain.
+Requires macOS 13 or later and Xcode or the Swift toolchain. The app, tests, build scripts, and `check.sh` use Swift and built-in macOS tools only.
 
 ```bash
 swift test
 ./Scripts/build-app.sh
 open ClaudeCheck.app
 ```
+
+The app name is Claude Check. If that ever changes, edit `Config/AppIdentity.sh` and rebuild.
 
 `Scripts/build-app.sh` ad-hoc signs the app with `codesign --sign -`. That is enough to launch a local build. It is not a Developer ID signature and it is not notarized.
 
@@ -105,11 +111,12 @@ This project does not do that.
 
 ```bash
 ./check.sh
+./check.sh --verbose
 ./check.sh --reveal-titles
 ./check.sh --data-dir "/path/to/Claude" --log-dir "/path/to/Logs/Claude" --app "/path/to/Claude.app"
 ```
 
-`check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
+By default `check.sh` prints one line per check with a green or red marker. `--verbose` adds the evidence details. `check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
 
 - `0` — scan finished, no named traces found
 - `1` — scan finished, at least one named trace found
@@ -120,7 +127,7 @@ This project does not do that.
 
 ```bash
 swift test
-shellcheck check.sh Scripts/build-app.sh
+shellcheck -x -P . check.sh Scripts/build-app.sh Scripts/sync-identity.sh Config/AppIdentity.sh
 ```
 
 Unit tests cover version-range logic, Chromium cache parsing, Umber Finch record parsing, log parsing, asar header lookup, and report redaction. Fixtures include a synthetic beacon and the published Bellamy cache file.

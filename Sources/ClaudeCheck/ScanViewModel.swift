@@ -91,7 +91,7 @@ final class ScanViewModel: ObservableObject {
         guard let report else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = []
-        panel.nameFieldStringValue = "claude-check-report.md"
+        panel.nameFieldStringValue = "\(AppIdentity.bundleName)-report.md"
         panel.canCreateDirectories = true
         panel.title = "Export report"
         if panel.runModal() == .OK, let url = panel.url {

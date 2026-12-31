@@ -100,7 +100,7 @@ public enum ScanEngine {
             issues.append(AccessIssue(
                 path: FileSearch.shortened(dir.path, home: paths.home),
                 message: denied
-                    ? "macOS blocked access to Claude's data folder. Open System Settings → Privacy & Security → Full Disk Access, add Claude Check, then scan again. You can also choose the folder yourself."
+                    ? "macOS blocked access to Claude's data folder. Open System Settings → Privacy & Security → Full Disk Access, add this app, then scan again. You can also choose the folder yourself."
                     : "Claude's data folder could not be read."
             ))
             return (false, denied)

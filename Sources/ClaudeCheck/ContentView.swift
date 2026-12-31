@@ -5,28 +5,15 @@ struct ContentView: View {
     @StateObject private var model = ScanViewModel()
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
             header
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    warningCard
-                    if let report = model.report {
-                        installCard(report)
-                        if !report.accessIssues.isEmpty {
-                            accessCard(report)
-                        }
-                        ForEach(report.checks) { check in
-                            checkCard(check)
-                        }
-                        coverageCard(report)
-                    } else {
-                        introCard
-                    }
-                }
-                .padding(20)
+            if let report = model.report {
+                results(report)
             }
+            Spacer(minLength: 0)
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             model.applyLaunchArguments()
@@ -34,192 +21,151 @@ struct ContentView: View {
                 model.scan()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .exportClaudeCheckReport)) { _ in
+            model.exportReport()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .chooseClaudeCheckDataFolder)) { _ in
+            model.chooseDataFolder()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .chooseClaudeCheckApp)) { _ in
+            model.chooseApp()
+        }
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Claude Check")
-                    .font(.title2.weight(.semibold))
-                Text("See whether this Mac still has the December 2026 Claude Desktop tracking traces.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
+        HStack(spacing: 8) {
+            Text("Quit Claude, then scan this Mac.")
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
             if model.report != nil {
-                Button("Export Report") { model.exportReport() }
+                Button("Export") { model.exportReport() }
                     .disabled(model.isScanning)
+                    .controlSize(.small)
             }
-            Button(model.isScanning ? "Checking…" : "Check this Mac") {
+            Button(model.isScanning ? "Scanning…" : "Scan") {
                 model.scan()
             }
             .keyboardShortcut(.defaultAction)
             .disabled(model.isScanning)
             .buttonStyle(.borderedProminent)
         }
-        .padding(20)
     }
 
-    private var warningCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Quit Claude before scanning", systemImage: "exclamationmark.triangle")
-                .font(.headline)
-            Text("Claude can lock its cache and storage while it is open. This app only reads files. It never deletes, changes, or uploads anything, and it works offline.")
-                .foregroundStyle(.secondary)
-            if model.claudeRunning {
-                Text("Claude Desktop is open right now.")
-                    .foregroundStyle(.orange)
-            }
-            HStack {
-                Button("Choose data folder…") { model.chooseDataFolder() }
-                Button("Choose Claude.app…") { model.chooseApp() }
-            }
-            .buttonStyle(.link)
-            if let folder = model.customDataDirectory {
-                Text("Using data folder: \(folder.path)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    private var introCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("One click checks three named components")
-                .font(.headline)
-            Text("Umber Finch was the encrypted device check. Glistening Summit was a browser-side report in Claude's web code. Sift is the fraud-vendor fingerprint script that can leave chat titles in the local cache.")
-                .foregroundStyle(.secondary)
-            Text("Account IDs, cookie values, and fingerprint hashes stay hidden. Chat titles appear only after you reveal them.")
-                .foregroundStyle(.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func installCard(_ report: ScanReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Installed app")
-                .font(.headline)
-            if report.install.found {
-                Text(report.install.path ?? "")
-                Text("Version \(report.install.version ?? "unknown")")
-                    .font(.title3.weight(.medium))
-            } else {
-                Text("Claude.app was not found in /Applications or ~/Applications.")
-            }
-            Text(report.install.updateAdvice)
-                .foregroundStyle(.secondary)
-            ForEach(report.install.notes, id: \.self) { note in
-                Text(note)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
+    private func results(_ report: ScanReport) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            glanceRow(
+                name: "Installed version",
+                found: versionFound(report),
+                details: versionDetails(report)
+            )
+            glanceRow(
+                name: "Umber Finch",
+                found: isFound(report, id: "umber-finch"),
+                details: checkDetails(report, id: "umber-finch")
+            )
+            glanceRow(
+                name: "Glistening Summit",
+                found: isFound(report, id: "glistening-summit"),
+                details: checkDetails(report, id: "glistening-summit")
+            )
+            glanceRow(
+                name: "Sift",
+                found: isFound(report, id: "sift"),
+                details: checkDetails(report, id: "sift"),
+                titles: report.checks.first { $0.id == "sift" }?.revealedTitles ?? []
+            )
+            glanceRow(
+                name: "Related markers",
+                found: relatedFound(report),
+                details: relatedDetails(report)
+            )
             if let export = model.exportMessage {
                 Text(export)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
-    private func accessCard(_ report: ScanReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Access")
-                .font(.headline)
-            ForEach(report.accessIssues) { issue in
-                Text("\(issue.path): \(issue.message)")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func checkCard(_ check: CheckResult) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(check.name)
-                    .font(.headline)
-                Spacer()
-                Text(check.status.headline)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(color(for: check.status))
-            }
-            Text(check.summary)
-            Text(check.explanation)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            ForEach(check.details, id: \.self) { detail in
-                Text("• \(detail)")
-                    .font(.callout)
-            }
-            if check.id == "sift" && !check.revealedTitles.isEmpty {
-                Toggle("Reveal page titles stored in Sift beacons", isOn: $model.revealTitles)
-                    .accessibilityLabel("Reveal page titles stored in Sift beacons")
-                if model.revealTitles {
-                    ForEach(check.revealedTitles, id: \.self) { title in
-                        Text(title)
-                            .font(.callout.monospaced())
-                    }
-                    Text("These titles stay on this Mac unless you export a report with titles included.")
+    private func glanceRow(name: String, found: Bool, details: [String], titles: [String] = []) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(details.enumerated()), id: \.offset) { _, line in
+                    Text(line)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
-            }
-            HStack {
-                ForEach(check.sources) { source in
-                    if let url = URL(string: source.url) {
-                        Link(source.title, destination: url)
-                            .font(.caption)
+                if name == "Sift" && !titles.isEmpty {
+                    Toggle("Reveal chat titles", isOn: $model.revealTitles)
+                    if model.revealTitles {
+                        ForEach(Array(titles.enumerated()), id: \.offset) { _, title in
+                            Text(title)
+                                .font(.caption.monospaced())
+                        }
                     }
                 }
             }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func coverageCard(_ report: ScanReport) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("What was inspected")
-                .font(.headline)
-            ForEach(report.coverageNotes, id: \.self) { note in
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            .padding(.top, 4)
+        } label: {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(found ? Color.red : Color.green)
+                    .frame(width: 18, height: 18)
+                    .accessibilityLabel(found ? "Something found" : "Nothing found")
+                Text(name)
+                Spacer()
             }
-            Text("Finding nothing is not proof that nothing ran. Logs rotate and Claude clears its cache.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func color(for status: FindingStatus) -> Color {
-        switch status {
-        case .notFound:
-            return .secondary
-        case .codePresent, .started:
-            return .orange
-        case .activated, .ran:
-            return .red
-        case .inconclusive:
-            return .orange
+    private func versionFound(_ report: ScanReport) -> Bool {
+        report.install.umberFinchAffected || report.install.glisteningSummitLikelyBundled
+    }
+
+    private func versionDetails(_ report: ScanReport) -> [String] {
+        var lines: [String] = []
+        if report.install.found {
+            lines.append(report.install.path ?? "Claude.app")
+            lines.append("Version \(report.install.version ?? "unknown")")
+        } else {
+            lines.append("Claude.app was not found.")
         }
+        lines.append(report.install.updateAdvice)
+        lines.append(contentsOf: report.install.notes)
+        if report.claudeRunning {
+            lines.append("Claude Desktop is open. Quit it and scan again.")
+        }
+        for issue in report.accessIssues {
+            lines.append("\(issue.path): \(issue.message)")
+        }
+        return lines
+    }
+
+    private func isFound(_ report: ScanReport, id: String) -> Bool {
+        guard let check = report.checks.first(where: { $0.id == id }) else { return false }
+        return check.status != .notFound
+    }
+
+    private func checkDetails(_ report: ScanReport, id: String) -> [String] {
+        guard let check = report.checks.first(where: { $0.id == id }) else { return [] }
+        var lines = [check.status.headline, check.summary, check.explanation]
+        lines.append(contentsOf: check.details)
+        lines.append(contentsOf: check.sources.map { "\($0.title): \($0.url)" })
+        return lines
+    }
+
+    private func relatedFound(_ report: ScanReport) -> Bool {
+        report.checks.contains { check in
+            (check.id == "related-flags" || check.id == "browser-report") && check.status != .notFound
+        }
+    }
+
+    private func relatedDetails(_ report: ScanReport) -> [String] {
+        let lines = report.checks
+            .filter { $0.id == "related-flags" || $0.id == "browser-report" }
+            .flatMap { checkDetails(report, id: $0.id) }
+        return lines.isEmpty ? ["The bundled web archive was not available for related markers."] : lines
     }
 }
