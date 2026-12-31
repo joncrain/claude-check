@@ -18,7 +18,6 @@ usage() {
   printf '%s\n' "  0  scan finished, no named traces found"
   printf '%s\n' "  1  scan finished, at least one named trace found"
   printf '%s\n' "  2  scan incomplete (permissions or unreadable files)"
-  printf '%s\n' "  3  Claude.app and leftover data were both missing"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -52,7 +51,9 @@ detail() {
 FOUND=0
 INCOMPLETE=0
 APP_FOUND=0
+DATA_PRESENT=0
 DATA_READABLE=0
+DATA_DENIED=0
 VERSION=""
 APP_PATH=""
 VERSION_FOUND=0
@@ -64,23 +65,31 @@ RELATED_FOUND=0
 if [[ -t 1 ]]; then
   GREEN="$(printf '\033[32m')"
   RED="$(printf '\033[31m')"
+  ORANGE="$(printf '\033[33m')"
   RESET="$(printf '\033[0m')"
 else
   GREEN=""
   RED=""
+  ORANGE=""
   RESET=""
 fi
 
 mark() {
-  local found="$1"
+  local state="$1"
   local name="$2"
   local clear_word="$3"
   local found_word="$4"
-  if [[ "$found" -eq 1 ]]; then
+  if [[ "$state" == "found" ]]; then
     if [[ -n "$RED" ]]; then
       printf '%s❌%s %s: %s\n' "$RED" "$RESET" "$name" "$found_word"
     else
       printf '❌ %s: %s\n' "$name" "$found_word"
+    fi
+  elif [[ "$state" == "unchecked" ]]; then
+    if [[ -n "$ORANGE" ]]; then
+      printf '%s⚠️%s %s: couldn'"'"'t check\n' "$ORANGE" "$RESET" "$name"
+    else
+      printf '⚠️ %s: couldn'"'"'t check\n' "$name"
     fi
   else
     if [[ -n "$GREEN" ]]; then
@@ -88,6 +97,17 @@ mark() {
     else
       printf '✅ %s: %s\n' "$name" "$clear_word"
     fi
+  fi
+}
+
+row_state() {
+  local found="$1"
+  if [[ "$found" -eq 1 ]]; then
+    printf 'found'
+  elif [[ "$DATA_DENIED" -eq 1 ]]; then
+    printf 'unchecked'
+  else
+    printf 'clear'
   fi
 }
 
@@ -193,11 +213,13 @@ if [[ -n "$RESOURCES" ]]; then
 fi
 
 if [[ -d "$DATA_DIR" ]]; then
+  DATA_PRESENT=1
   if ls "$DATA_DIR" >/dev/null 2>&1; then
     DATA_READABLE=1
   else
+    DATA_DENIED=1
     INCOMPLETE=1
-    detail "Could not read $(shorten "$DATA_DIR"). Grant Full Disk Access or pass --data-dir."
+    detail "Could not read $(shorten "$DATA_DIR"). Open System Settings → Privacy & Security → Full Disk Access, add Terminal or your shell, then scan again. You can also pass --data-dir."
   fi
 else
   detail "Data folder not found: $(shorten "$DATA_DIR")"
@@ -389,16 +411,26 @@ FOUND_COUNT=0
 [[ "$RELATED_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
 
 if [[ "$APP_FOUND" -eq 0 ]]; then
-  mark 0 "Installed version" "not found" "update needed"
+  mark clear "Installed version" "not installed" "update needed"
+elif [[ "$VERSION_FOUND" -eq 1 ]]; then
+  mark found "Installed version" "up to date" "update needed"
 else
-  mark "$VERSION_FOUND" "Installed version" "up to date" "update needed"
+  mark clear "Installed version" "up to date" "update needed"
 fi
-mark "$UMBER_FOUND" "Umber Finch" "not found" "found"
-mark "$SUMMIT_FOUND" "Glistening Summit" "not found" "found"
-mark "$SIFT_FOUND" "Sift" "not found" "found"
-mark "$RELATED_FOUND" "Related markers" "not found" "found"
+mark "$(row_state "$UMBER_FOUND")" "Umber Finch" "not found" "found"
+mark "$(row_state "$SUMMIT_FOUND")" "Glistening Summit" "not found" "found"
+mark "$(row_state "$SIFT_FOUND")" "Sift" "not found" "found"
+if [[ "$RELATED_FOUND" -eq 1 ]]; then
+  mark found "Related markers" "not found" "found"
+else
+  mark clear "Related markers" "not found" "found"
+fi
 
-if [[ "$FOUND_COUNT" -eq 0 ]]; then
+if [[ "$INCOMPLETE" -eq 1 && "$FOUND_COUNT" -eq 0 ]]; then
+  printf '%s\n' "Some checks couldn't run. Open System Settings → Privacy & Security → Full Disk Access, then scan again."
+elif [[ "$FOUND_COUNT" -eq 0 && "$APP_FOUND" -eq 0 && "$DATA_PRESENT" -eq 0 ]]; then
+  printf '%s\n' "Claude Desktop isn't on this Mac, so there's nothing to worry about."
+elif [[ "$FOUND_COUNT" -eq 0 ]]; then
   printf '%s\n' "No Claude tracking found on this Mac"
 else
   SUMMARY=""
@@ -433,9 +465,6 @@ fi
 
 if [[ "$INCOMPLETE" -eq 1 ]]; then
   exit 2
-fi
-if [[ "$APP_FOUND" -eq 0 && "$DATA_READABLE" -eq 0 ]]; then
-  exit 3
 fi
 if [[ "$FOUND" -eq 1 ]]; then
   exit 1

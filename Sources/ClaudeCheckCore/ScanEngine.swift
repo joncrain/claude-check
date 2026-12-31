@@ -10,12 +10,15 @@ public enum ScanEngine {
         let dataAccess = inspectDataAccess(paths: paths, issues: &accessIssues)
         if dataAccess.denied { incomplete = true }
 
-        let umber = checkUmberFinch(paths: paths, install: install, dataReadable: dataAccess.readable, issues: &accessIssues, coverage: &coverage)
-        let summit = checkGlisteningSummit(paths: paths, install: install, dataReadable: dataAccess.readable, issues: &accessIssues, coverage: &coverage)
-        let sift = checkSift(paths: paths, install: install, dataReadable: dataAccess.readable, issues: &accessIssues, coverage: &coverage)
+        let umber = checkUmberFinch(paths: paths, install: install, dataReadable: dataAccess.readable, dataDenied: dataAccess.denied, issues: &accessIssues, coverage: &coverage)
+        let summit = checkGlisteningSummit(paths: paths, install: install, dataReadable: dataAccess.readable, dataDenied: dataAccess.denied, issues: &accessIssues, coverage: &coverage)
+        let sift = checkSift(paths: paths, install: install, dataReadable: dataAccess.readable, dataDenied: dataAccess.denied, issues: &accessIssues, coverage: &coverage)
         let related = checkRelated(paths: paths, install: install, coverage: &coverage)
 
         if umber.status == .inconclusive || summit.status == .inconclusive || sift.status == .inconclusive {
+            incomplete = true
+        }
+        if !accessIssues.isEmpty {
             incomplete = true
         }
 
@@ -29,7 +32,8 @@ public enum ScanEngine {
             checks: [umber, summit, sift] + related,
             accessIssues: accessIssues,
             coverageNotes: coverage,
-            incomplete: incomplete
+            incomplete: incomplete,
+            dataFolderFound: dataAccess.present
         )
     }
 
@@ -83,29 +87,27 @@ public enum ScanEngine {
         return nil
     }
 
-    static func inspectDataAccess(paths: ScanPaths, issues: inout [AccessIssue]) -> (readable: Bool, denied: Bool) {
+    static func inspectDataAccess(paths: ScanPaths, issues: inout [AccessIssue]) -> (readable: Bool, denied: Bool, present: Bool) {
         let dir = paths.dataDirectory
         if !FileSearch.exists(dir) {
-            issues.append(AccessIssue(
-                path: FileSearch.shortened(dir.path, home: paths.home),
-                message: "Claude Desktop's data folder was not found. If you only use Claude Code in a terminal, this check does not apply."
-            ))
-            return (false, false)
+            return (false, false, false)
         }
         do {
             _ = try FileSearch.listDirectory(dir)
-            return (true, false)
+            return (true, false, true)
         } catch {
             let denied = FileSearch.isPermissionError(error)
             issues.append(AccessIssue(
                 path: FileSearch.shortened(dir.path, home: paths.home),
                 message: denied
                     ? "macOS blocked access to Claude's data folder. Open System Settings → Privacy & Security → Full Disk Access, add this app, then scan again. You can also choose the folder yourself."
-                    : "Claude's data folder could not be read."
+                    : "Claude's data folder could not be read. Check the folder permissions, then scan again."
             ))
-            return (false, denied)
+            return (false, true, true)
         }
     }
+
+    static let permissionFix = "Open System Settings → Privacy & Security → Full Disk Access, add this app, then scan again. You can also choose the Claude data folder yourself."
 
     static func resources(for install: InstallInfo, paths: ScanPaths) -> URL? {
         guard let path = install.path else { return nil }
@@ -130,6 +132,7 @@ public enum ScanEngine {
         paths: ScanPaths,
         install: InstallInfo,
         dataReadable: Bool,
+        dataDenied: Bool,
         issues: inout [AccessIssue],
         coverage: inout [String]
     ) -> CheckResult {
@@ -223,12 +226,11 @@ public enum ScanEngine {
         } else if codePresent {
             status = .codePresent
             summary = "The encrypted module or its wrapper is in this install. No local record shows that it ran."
-        } else if !dataReadable && !install.found {
+        } else if broken || dataDenied {
             status = .inconclusive
-            summary = "Neither the app nor a readable data folder was available."
-        } else if broken {
-            status = .inconclusive
-            summary = "A record file could not be read."
+            summary = broken
+                ? "A Umber Finch record could not be read. \(permissionFix)"
+                : "Umber Finch records could not be read. \(permissionFix)"
         } else {
             status = .notFound
             summary = "No Umber Finch code or local run records were found. Missing traces are not proof it never ran."
@@ -249,6 +251,7 @@ public enum ScanEngine {
         paths: ScanPaths,
         install: InstallInfo,
         dataReadable: Bool,
+        dataDenied: Bool,
         issues: inout [AccessIssue],
         coverage: inout [String]
     ) -> CheckResult {
@@ -256,6 +259,7 @@ public enum ScanEngine {
         var codePresent = false
         var started = false
         var prepared = false
+        var storageDenied = false
 
         if let resources = resources(for: install, paths: paths), let ion = ionDist(resources: resources) {
             coverage.append("Searched \(ion.lastPathComponent) for cai_glistening_summit and SendBrowserReport.")
@@ -278,9 +282,10 @@ public enum ScanEngine {
             let storage = LocalStorage.scan(dataDirectory: paths.dataDirectory)
             coverage.append("Read \(storage.filesRead) local-storage file(s) for Glistening Summit keys.")
             if storage.denied {
+                storageDenied = true
                 issues.append(AccessIssue(
                     path: FileSearch.shortened(paths.dataDirectory.appendingPathComponent("Local Storage/leveldb").path, home: paths.home),
-                    message: "Local Storage could not be read. Grant Full Disk Access or choose the Claude data folder."
+                    message: "Local Storage could not be read. \(permissionFix)"
                 ))
             }
             if storage.next {
@@ -316,9 +321,9 @@ public enum ScanEngine {
         } else if codePresent {
             status = .codePresent
             summary = "The bundled web code still contains Glistening Summit. LiteLoaderCC found it switched off in the shipped copy of 20.3155.2."
-        } else if !dataReadable && !install.found {
+        } else if dataDenied || storageDenied {
             status = .inconclusive
-            summary = "Glistening Summit could not be checked."
+            summary = "Glistening Summit traces could not be read. \(permissionFix)"
         } else {
             status = .notFound
             summary = "No Glistening Summit code or local start records were found."
@@ -339,6 +344,7 @@ public enum ScanEngine {
         paths: ScanPaths,
         install: InstallInfo,
         dataReadable: Bool,
+        dataDenied: Bool,
         issues: inout [AccessIssue],
         coverage: inout [String]
     ) -> CheckResult {
@@ -421,9 +427,9 @@ public enum ScanEngine {
         } else if codePresent {
             status = .codePresent
             summary = "This install still contains Sift configuration. That does not by itself prove a beacon was sent."
-        } else if !dataReadable && !install.found {
+        } else if dataDenied {
             status = .inconclusive
-            summary = "Sift could not be checked."
+            summary = "Sift cache and cookies could not be read. \(permissionFix)"
         } else {
             status = .notFound
             summary = "No Sift configuration or retained cache evidence was found."

@@ -130,10 +130,11 @@ struct ContentView: View {
 
     private func results(_ report: ScanReport) -> some View {
         let rows = glanceRows(report)
-        let foundCount = rows.filter(\.found).count
+        let foundCount = rows.filter { $0.tone == .found }.count
+        let unchecked = rows.contains { $0.tone == .unchecked }
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                verdict(foundCount: foundCount, rows: rows)
+                verdict(report: report, foundCount: foundCount, unchecked: unchecked, rows: rows)
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         glanceRow(row)
@@ -158,18 +159,35 @@ struct ContentView: View {
         }
     }
 
-    private func verdict(foundCount: Int, rows: [GlanceRow]) -> some View {
-        let clear = foundCount == 0
+    private func verdict(report: ScanReport, foundCount: Int, unchecked: Bool, rows: [GlanceRow]) -> some View {
+        let notInstalled = !report.install.found && !report.dataFolderFound && foundCount == 0 && !unchecked
+        let symbol = foundCount > 0 ? "exclamationmark.triangle.fill" : (unchecked ? "questionmark.circle.fill" : "checkmark.shield.fill")
+        let color: Color = foundCount > 0 ? .red : (unchecked ? .orange : .green)
+        let title: String = {
+            if foundCount > 0 { return "Found \(foundCount) of 5" }
+            if unchecked { return "Some checks couldn't run" }
+            if notInstalled { return "Claude Desktop isn't on this Mac, so there's nothing to worry about." }
+            return "No Claude tracking found on this Mac"
+        }()
+        let subtitle: String = {
+            if foundCount > 0 { return nextStep(rows) }
+            if unchecked {
+                return report.accessIssues.first?.message
+                    ?? "Open System Settings → Privacy & Security → Full Disk Access, add this app, then scan again."
+            }
+            if notInstalled { return "The five checks below came back clean." }
+            return "The five checks below came back clean."
+        }()
         return VStack(spacing: 8) {
-            Image(systemName: clear ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
+            Image(systemName: symbol)
                 .font(.system(size: 48, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(clear ? Color.green : Color.red)
+                .foregroundStyle(color)
                 .accessibilityHidden(true)
-            Text(clear ? "No Claude tracking found on this Mac" : "Found \(foundCount) of 5")
+            Text(title)
                 .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)
-            Text(clear ? "The five checks below came back clean." : nextStep(rows))
+            Text(subtitle)
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -182,7 +200,7 @@ struct ContentView: View {
 
     private func nextStep(_ rows: [GlanceRow]) -> String {
         func found(_ id: String) -> Bool {
-            rows.first { $0.id == id }?.found == true
+            rows.first { $0.id == id }?.tone == .found
         }
         var lines: [String] = []
         if found("version") || found("umber-finch") || found("glistening-summit") {
@@ -223,9 +241,9 @@ struct ContentView: View {
             .padding(.bottom, 4)
         } label: {
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: row.found ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                Image(systemName: row.tone.symbol)
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(row.found ? Color.red : Color.green)
+                    .foregroundStyle(row.tone.color)
                     .frame(width: 26)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -238,7 +256,7 @@ struct ContentView: View {
                 Spacer(minLength: 8)
                 Text(row.statusWord)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(row.found ? Color.red : Color.green)
+                    .foregroundStyle(row.tone.color)
                     .lineLimit(1)
             }
             .padding(.vertical, 10)
@@ -282,16 +300,16 @@ struct ContentView: View {
                 id: "version",
                 name: "Installed version",
                 subtitle: versionSubtitle(report),
-                found: versionFound(report),
-                statusWord: versionFound(report) ? "Update needed" : (report.install.found ? "Up to date" : "Not found"),
+                tone: versionFound(report) ? .found : .clear,
+                statusWord: versionFound(report) ? "Update needed" : (report.install.found ? "Up to date" : "Not installed"),
                 details: versionDetails(report)
             ),
             GlanceRow(
                 id: "umber-finch",
                 name: "Umber Finch",
                 subtitle: "Hidden device scanner",
-                found: isFound(report, id: "umber-finch"),
-                statusWord: isFound(report, id: "umber-finch") ? "Found" : "Not found",
+                tone: tone(report, id: "umber-finch"),
+                statusWord: statusWord(report, id: "umber-finch"),
                 details: checkDetails(report, id: "umber-finch"),
                 foundBy: [Sources.liteLoader]
             ),
@@ -299,8 +317,8 @@ struct ContentView: View {
                 id: "glistening-summit",
                 name: "Glistening Summit",
                 subtitle: "Browser report code",
-                found: isFound(report, id: "glistening-summit"),
-                statusWord: isFound(report, id: "glistening-summit") ? "Found" : "Not found",
+                tone: tone(report, id: "glistening-summit"),
+                statusWord: statusWord(report, id: "glistening-summit"),
                 details: checkDetails(report, id: "glistening-summit"),
                 foundBy: [Sources.liteLoader]
             ),
@@ -308,8 +326,8 @@ struct ContentView: View {
                 id: "sift",
                 name: "Sift",
                 subtitle: "Third-party fingerprint tracker",
-                found: isFound(report, id: "sift"),
-                statusWord: isFound(report, id: "sift") ? "Found" : "Not found",
+                tone: tone(report, id: "sift"),
+                statusWord: statusWord(report, id: "sift"),
                 details: checkDetails(report, id: "sift"),
                 titles: report.checks.first { $0.id == "sift" }?.revealedTitles ?? [],
                 foundBy: [Sources.liteLoader, Sources.bellamy]
@@ -318,7 +336,7 @@ struct ContentView: View {
                 id: "related",
                 name: "Related markers",
                 subtitle: "Other check code",
-                found: relatedFound(report),
+                tone: relatedFound(report) ? .found : .clear,
                 statusWord: relatedFound(report) ? "Found" : "Not found",
                 details: relatedDetails(report)
             )
@@ -329,7 +347,7 @@ struct ContentView: View {
         if let version = report.install.version, !version.isEmpty {
             return version
         }
-        return report.install.found ? "Version unknown" : "Claude.app not installed"
+        return report.install.found ? "Version unknown" : "Not installed"
     }
 
     private func versionFound(_ report: ScanReport) -> Bool {
@@ -355,9 +373,19 @@ struct ContentView: View {
         return lines
     }
 
-    private func isFound(_ report: ScanReport, id: String) -> Bool {
-        guard let check = report.checks.first(where: { $0.id == id }) else { return false }
-        return check.status != .notFound
+    private func tone(_ report: ScanReport, id: String) -> GlanceTone {
+        guard let check = report.checks.first(where: { $0.id == id }) else { return .clear }
+        if check.status.isFinding { return .found }
+        if check.status == .inconclusive { return .unchecked }
+        return .clear
+    }
+
+    private func statusWord(_ report: ScanReport, id: String) -> String {
+        switch tone(report, id: id) {
+        case .found: return "Found"
+        case .unchecked: return "Couldn't check"
+        case .clear: return "Not found"
+        }
     }
 
     private func checkDetails(_ report: ScanReport, id: String) -> [String] {
@@ -369,7 +397,7 @@ struct ContentView: View {
 
     private func relatedFound(_ report: ScanReport) -> Bool {
         report.checks.contains { check in
-            (check.id == "related-flags" || check.id == "browser-report") && check.status != .notFound
+            (check.id == "related-flags" || check.id == "browser-report") && check.status.isFinding
         }
     }
 
@@ -387,11 +415,33 @@ struct ContentView: View {
     }
 }
 
+private enum GlanceTone {
+    case clear
+    case found
+    case unchecked
+
+    var color: Color {
+        switch self {
+        case .clear: return .green
+        case .found: return .red
+        case .unchecked: return .orange
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .clear: return "checkmark.circle.fill"
+        case .found: return "exclamationmark.triangle.fill"
+        case .unchecked: return "questionmark.circle.fill"
+        }
+    }
+}
+
 private struct GlanceRow: Identifiable {
     var id: String
     var name: String
     var subtitle: String
-    var found: Bool
+    var tone: GlanceTone
     var statusWord: String
     var details: [String]
     var titles: [String] = []

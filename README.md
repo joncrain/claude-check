@@ -6,7 +6,7 @@ The app is a double-click checker for people who do not want to run a command-li
 
 **Quit Claude Desktop before scanning.** The cache and local storage can be locked or mid-write while the app is open.
 
-Before a scan, the app shows a Scan button and a reminder to quit Claude first. After a scan, a verdict header says whether anything was found. Each check is one row with a symbol, a short description, and the words **Not found**, **Found**, **Up to date**, or **Update needed**. Open a row for the explanation, evidence, and a **Found by** line with links to the researchers' GitHub reports. Chat titles stay hidden until you reveal them. Export is in the toolbar and the File menu. Credits, also under Help → About the Research, lists the discovery repos and the command-line checkers this app cross-checked against.
+Before a scan, the app shows a Scan button and a reminder to quit Claude first. After a scan, a verdict header says whether anything was found. Each check is one row with a symbol, a short description, and the words **Not found**, **Not installed**, **Found**, **Up to date**, **Update needed**, or **Couldn't check**. Red means found. Orange means the check could not run. Open a row for the explanation, evidence, and a **Found by** line with links to the researchers' GitHub reports. Chat titles stay hidden until you reveal them. Export is in the toolbar and the File menu. Credits, also under Help → About the Research, lists the discovery repos and the command-line checkers this app cross-checked against.
 
 The display name and bundle name live in `Config/AppIdentity.sh`. The current name is Claude Check. The build script writes those values into the app and into `Sources/ClaudeCheck/AppIdentity.swift`.
 
@@ -124,10 +124,11 @@ This project does not do that.
 
 By default `check.sh` prints one line per check, such as `✅ Umber Finch: not found` or `❌ Sift: found`, then a summary line. `--verbose` adds the evidence details and the research links. `check.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`). Exit codes:
 
-- `0` — scan finished, no named traces found
+- `0` — scan finished, no named traces found. A Mac with no Claude.app and no Claude data folder is also `0`.
 - `1` — scan finished, at least one named trace found
-- `2` — scan incomplete
-- `3` — Claude.app and leftover data were both missing
+- `2` — scan incomplete, usually because macOS blocked the Claude data folder. Grant Full Disk Access and scan again.
+
+If Claude Desktop is not installed and its data folder is absent, every row is clear: the version row says **Not installed**, the other rows say **Not found**, and the summary says Claude Desktop isn't on this Mac. If the app is gone but the data folder remains, the version row is still **Not installed** and the leftover files are scanned. A permission failure is **Couldn't check**, not a finding.
 
 ## Tests
 

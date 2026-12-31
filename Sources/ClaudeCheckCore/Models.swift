@@ -21,7 +21,16 @@ public enum FindingStatus: String, Codable, Sendable, Equatable {
         case .ran:
             return "Found: evidence it ran"
         case .inconclusive:
-            return "Could not check"
+            return "Couldn't check"
+        }
+    }
+
+    public var isFinding: Bool {
+        switch self {
+        case .codePresent, .started, .activated, .ran:
+            return true
+        case .notFound, .inconclusive:
+            return false
         }
     }
 }
@@ -118,6 +127,7 @@ public struct ScanReport: Codable, Sendable, Equatable {
     public var accessIssues: [AccessIssue]
     public var coverageNotes: [String]
     public var incomplete: Bool
+    public var dataFolderFound: Bool
 
     public init(
         scannedAt: Date = Date(),
@@ -126,7 +136,8 @@ public struct ScanReport: Codable, Sendable, Equatable {
         checks: [CheckResult],
         accessIssues: [AccessIssue],
         coverageNotes: [String],
-        incomplete: Bool
+        incomplete: Bool,
+        dataFolderFound: Bool = false
     ) {
         self.scannedAt = scannedAt
         self.claudeRunning = claudeRunning
@@ -135,21 +146,14 @@ public struct ScanReport: Codable, Sendable, Equatable {
         self.accessIssues = accessIssues
         self.coverageNotes = coverageNotes
         self.incomplete = incomplete
+        self.dataFolderFound = dataFolderFound
     }
 
     public var exitCode: Int32 {
         if incomplete { return 2 }
-        if !install.found && checks.allSatisfy({ $0.status == .notFound || $0.status == .inconclusive }) {
-            return 3
-        }
-        let found = checks.contains { result in
-            switch result.status {
-            case .codePresent, .started, .activated, .ran:
-                return true
-            case .notFound, .inconclusive:
-                return false
-            }
-        }
+        let found = checks.contains { $0.status.isFinding }
+            || install.umberFinchAffected
+            || install.glisteningSummitLikelyBundled
         return found ? 1 : 0
     }
 }
