@@ -2,6 +2,7 @@
 .swiftpm/
 DerivedData/
 *.app
+ClaudeCheck.zip
 .DS_Store
 xcuserdata/
 *.xcuserstate
