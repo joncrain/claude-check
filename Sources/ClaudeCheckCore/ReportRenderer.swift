@@ -60,7 +60,7 @@ public enum ReportRenderer {
         for check in report.checks {
             lines.append("## \(check.name)")
             lines.append("")
-            lines.append("**\(check.status.headline).** \(check.summary)")
+            lines.append("**\(check.displayHeadline).** \(check.summary)")
             lines.append("")
             lines.append(check.explanation)
             lines.append("")

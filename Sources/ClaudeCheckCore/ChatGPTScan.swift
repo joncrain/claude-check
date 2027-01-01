@@ -13,9 +13,6 @@ enum ChatGPTScan {
             var notes = [Versioning.chatgptVersionAdvice(for: version)]
             if let bundle = info.bundleIdentifier {
                 notes.append("Bundle id: \(bundle).")
-                if bundle != "com.openai.codex" {
-                    notes.append("The inspected ChatGPT Desktop build used bundle id com.openai.codex.")
-                }
             }
             return ChatGPTInstall(
                 found: true,
@@ -29,14 +26,15 @@ enum ChatGPTScan {
         coverage.append("ChatGPT.app was not found in /Applications or ~/Applications.")
         return ChatGPTInstall(
             found: false,
-            notes: ["ChatGPT.app was not found. Builds from June 2026 onward had the bug. No fixed client version has been published."]
+            notes: ["ChatGPT.app was not found."]
         )
     }
 
     static func versionCheck(install: ChatGPTInstall, chatgptRunning: Bool) -> CheckResult {
-        var details = install.notes
-        if let path = install.path { details.insert(path, at: 0) }
-        if let version = install.version { details.insert("Version \(version)", at: install.path == nil ? 0 : 1) }
+        var details: [String] = []
+        if let path = install.path { details.append(path) }
+        if let version = install.version { details.append("Version \(version)") }
+        if let bundle = install.bundleIdentifier { details.append("Bundle id: \(bundle)") }
         if chatgptRunning {
             details.append("ChatGPT Desktop is open. Quit it and scan again.")
         }
@@ -62,7 +60,9 @@ enum ChatGPTScan {
             name: "Installed app",
             status: status,
             summary: summary,
-            explanation: "Mooth tested ChatGPT.app 26.1218.102019 (build 49173), bundle id com.openai.codex, with bundled codex-cli 0.180.0-alpha.5.1. Authon reports the raw-diff analytics code first appeared in 26.601.20914 on June 2, 2026, and was absent from 26.527.60818 on June 1. OpenAI confirmed a bug introduced in June 2026, disabled the feature, and deployed a server-side change to discard these events. No fixed client version has been published.",
+            explanation: install.found
+                ? Versioning.chatgptVersionAdvice(for: install.version)
+                : "Not installed. Builds from June 2026 onward had the bug. No fixed version has been published.",
             details: details,
             sources: [Sources.mooth, Sources.authon, Sources.decoder, Sources.hol]
         )
@@ -75,14 +75,12 @@ enum ChatGPTScan {
     ) -> CheckResult {
         let directory = paths.snapshotDirectory
         let short = FileSearch.shortened(directory.path, home: paths.home)
-        var details: [String] = [
-            "Snapshots live under \(short). The app kept them for about seven days.",
-            "An empty folder is not proof that nothing was sent, because older snapshots are pruned."
-        ]
+        var details: [String] = ["Folder: \(short)"]
         var revealed: [String] = []
 
         if !FileSearch.exists(directory) {
             coverage.append("No ChatGPT turn-diff snapshot folder at \(short).")
+            details.append("No snapshot files.")
             return CheckResult(
                 id: "chatgpt-snapshots",
                 name: "Diff snapshots",
@@ -99,7 +97,7 @@ enum ChatGPTScan {
             listed = try listFiles(directory)
         } catch {
             issues.append(AccessIssue(path: short, message: "Could not read the ChatGPT snapshot folder. \(permissionFix)"))
-            details.append("The snapshot folder could not be read. \(permissionFix)")
+            details.append("The snapshot folder could not be read.")
             return CheckResult(
                 id: "chatgpt-snapshots",
                 name: "Diff snapshots",
@@ -113,7 +111,7 @@ enum ChatGPTScan {
 
         coverage.append("Read \(listed.count) file(s) under \(short).")
         if listed.isEmpty {
-            details.append("The snapshot folder is present but empty.")
+            details.append("No snapshot files.")
             return CheckResult(
                 id: "chatgpt-snapshots",
                 name: "Diff snapshots",
@@ -133,8 +131,8 @@ enum ChatGPTScan {
             let lastDay = formatter.string(from: last)
             details.append(
                 firstDay == lastDay
-                    ? "Snapshot date: \(firstDay)."
-                    : "Snapshot dates run from \(firstDay) to \(lastDay)."
+                    ? "Date: \(firstDay)."
+                    : "Dates: \(firstDay) to \(lastDay)."
             )
         }
 
@@ -147,10 +145,10 @@ enum ChatGPTScan {
             revealed.append("\(name): \(types.joined(separator: ", "))")
         }
         if secretFiles > 0 {
-            details.append("Secret-looking content in \(secretFiles) file(s). File names and secret types stay hidden until you reveal them. Secret values are never shown.")
-            details.append("Rotate any keys listed after you reveal them. You can delete the snapshots yourself. This app does not delete them.")
+            details.append("Secret-looking content in \(secretFiles) file(s). Reveal for names and types.")
+            details.append("Rotate listed keys. You can delete the snapshots yourself.")
         } else {
-            details.append("No secret-looking content was found in the saved snapshots. You can delete the snapshots yourself. This app does not delete them.")
+            details.append("No secret-looking content found. You can delete the snapshots yourself.")
         }
 
         return CheckResult(
@@ -172,14 +170,11 @@ enum ChatGPTScan {
     ) -> CheckResult {
         let config = paths.codexConfig
         let short = FileSearch.shortened(config.path, home: paths.home)
-        var details = [
-            "Mooth found that [analytics] enabled = false in ~/.codex/config.toml did not stop the desktop upload.",
-            "git-review-mode is reported only when it is present in that file. Mooth did not dynamically verify last-turn-only as a control."
-        ]
+        var details: [String] = []
 
         if !FileSearch.exists(config) {
             coverage.append("No Codex config at \(short).")
-            details.append("No config.toml was found.")
+            details.append("No config.toml.")
             return CheckResult(
                 id: "chatgpt-settings",
                 name: "Settings",
@@ -196,7 +191,7 @@ enum ChatGPTScan {
             text = try String(contentsOf: config, encoding: .utf8)
         } catch {
             issues.append(AccessIssue(path: short, message: "Could not read \(short). \(permissionFix)"))
-            details.append("config.toml could not be read. \(permissionFix)")
+            details.append("config.toml could not be read.")
             return CheckResult(
                 id: "chatgpt-settings",
                 name: "Settings",
@@ -221,8 +216,6 @@ enum ChatGPTScan {
         }
         if let mode = parsed.gitReviewMode {
             details.append("git-review-mode: \(mode).")
-        } else {
-            details.append("git-review-mode is not present in config.toml.")
         }
 
         return CheckResult(
@@ -236,9 +229,9 @@ enum ChatGPTScan {
         )
     }
 
-    private static let snapshotExplanation = "ChatGPT Desktop saved workspace snapshots under ~/.codex/turn-diff-snapshots/checkpoints/ and kept them for about seven days. Those copies can include uncommitted code and untracked files that were not in .gitignore. This app counts the files, reports the date range, and looks for secret-looking content. It never shows secret values and never deletes anything."
+    private static let snapshotExplanation = "Workspace copies kept about seven days. They can include uncommitted and unignored files. An empty folder is not proof nothing was sent."
 
-    private static let settingsExplanation = "The local Codex config can turn analytics off for the bundled runtime. Mooth found that this switch did not stop the Electron shell from sending codex_turn_diff_event. These settings are informational."
+    private static let settingsExplanation = "Informational only. Turning analytics off did not stop the upload. git-review-mode was not verified as a control."
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()

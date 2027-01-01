@@ -100,11 +100,11 @@ public enum Versioning {
 
     public static func chatgptVersionAdvice(for raw: String?) -> String {
         guard let raw, ClaudeVersion(parsing: raw) != nil else {
-            return "ChatGPT.app was found, but its version could not be read. Builds from June 2026 onward had the bug. No fixed client version has been published."
+            return "Version could not be read. Builds from June 2026 onward had the bug. No fixed version has been published."
         }
         if chatgptDiffUploadAffected(raw) {
-            return "This version is at or after \(chatgptDiffUploadStart) (June 2, 2026), the earliest inspected build that contained the raw-diff analytics code. \(chatgptDiffUploadAbsent) (June 1) did not. OpenAI says it disabled the feature and its servers discard these events. No fixed ChatGPT Desktop version has been published."
+            return "This build is at or after \(chatgptDiffUploadStart). OpenAI disabled the feature and servers discard these events. No fixed version has been published."
         }
-        return "This version is before \(chatgptDiffUploadStart). The June 1 build \(chatgptDiffUploadAbsent) did not contain the raw-diff analytics code. Later builds from June 2026 onward had the bug. No fixed client version has been published."
+        return "This build is before \(chatgptDiffUploadStart). Later builds from June 2026 onward had the bug. No fixed version has been published."
     }
 }

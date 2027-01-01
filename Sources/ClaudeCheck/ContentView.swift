@@ -534,8 +534,11 @@ struct ContentView: View {
         } else {
             lines.append("Claude.app was not found.")
         }
-        lines.append(report.install.updateAdvice)
-        lines.append(contentsOf: report.install.notes)
+        if versionFound(report) {
+            lines.append("Update Claude to remove the hidden checks.")
+        } else if report.install.found {
+            lines.append("This version is outside the documented Umber Finch range.")
+        }
         if report.claudeRunning {
             lines.append("Claude Desktop is open. Quit it and scan again.")
         }
@@ -562,7 +565,7 @@ struct ContentView: View {
 
     private func checkDetails(_ report: ScanReport, id: String) -> [String] {
         guard let check = report.checks.first(where: { $0.id == id }) else { return [] }
-        var lines = [check.status.headline, check.summary, check.explanation]
+        var lines = [check.explanation]
         lines.append(contentsOf: check.details)
         return lines
     }

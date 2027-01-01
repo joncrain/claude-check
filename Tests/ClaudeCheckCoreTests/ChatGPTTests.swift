@@ -67,6 +67,7 @@ final class ChatGPTTests: XCTestCase {
         let settings = report.checks.first { $0.id == "chatgpt-settings" }
 
         XCTAssertEqual(snapshots?.status, .ran)
+        XCTAssertEqual(snapshots?.displayHeadline, "Found: saved workspace copies")
         XCTAssertEqual(report.exitCode, 1)
         XCTAssertTrue(snapshots?.details.contains(where: { $0.contains("Saved snapshots: 2") }) ?? false)
         XCTAssertTrue(snapshots?.revealedTitles.contains(where: { $0.contains("AWS access key") }) ?? false)
@@ -78,7 +79,7 @@ final class ChatGPTTests: XCTestCase {
         XCTAssertEqual(settings?.status, .notFound)
         XCTAssertTrue(settings?.details.contains(where: { $0.contains("[analytics] enabled = false") }) ?? false)
         XCTAssertTrue(settings?.details.contains(where: { $0.contains("git-review-mode: full") }) ?? false)
-        XCTAssertTrue(settings?.details.contains(where: { $0.contains("did not stop") }) ?? false)
+        XCTAssertTrue(settings?.explanation.contains("did not stop") ?? false)
 
         let hidden = ReportRenderer.markdown(report, includeTitles: false)
         XCTAssertFalse(hidden.contains("AKIAIOSFODNN7EXAMPLE"))

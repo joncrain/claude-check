@@ -75,6 +75,13 @@ public struct CheckResult: Codable, Sendable, Equatable, Identifiable {
         self.sources = sources
         self.revealedTitles = revealedTitles
     }
+
+    public var displayHeadline: String {
+        if id == "chatgpt-snapshots", status == .ran {
+            return "Found: saved workspace copies"
+        }
+        return status.headline
+    }
 }
 
 public struct InstallInfo: Codable, Sendable, Equatable {
