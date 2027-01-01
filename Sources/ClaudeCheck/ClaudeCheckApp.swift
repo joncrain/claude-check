@@ -56,9 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async {
             guard let window = NSApp.windows.first else { return }
             window.setContentSize(NSSize(width: 560, height: 780))
-            if CommandLine.arguments.contains("--dark") {
-                window.appearance = NSAppearance(named: .darkAqua)
-            }
+            window.titlebarAppearsTransparent = false
+            window.titleVisibility = .visible
+            window.styleMask.remove(.fullSizeContentView)
             window.center()
         }
     }

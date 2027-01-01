@@ -20,6 +20,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        .toolbarBackground(Color(nsColor: .windowBackgroundColor), for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .automatic) {
                 Button {
@@ -160,10 +162,7 @@ struct ContentView: View {
                 ForEach(groups) { section in
                     sectionView(section)
                 }
-                Text(VendorResponses.mobileNote)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                mobileNote
                 if let export = model.exportMessage {
                     Text(export)
                         .font(.body)
@@ -172,12 +171,14 @@ struct ContentView: View {
             }
             .padding(20)
         }
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private func verdict(report: ScanReport, foundCount: Int, unchecked: Bool, rows: [GlanceRow]) -> some View {
         let neitherInstalled = !report.install.found && !report.dataFolderFound && !report.chatgptInstall.found
         let symbol = foundCount > 0 ? "exclamationmark.triangle.fill" : (unchecked ? "questionmark.circle.fill" : "checkmark.shield.fill")
-        let color: Color = foundCount > 0 ? .red : (unchecked ? .orange : .green)
+        let color: Color = foundCount > 0 ? Color(nsColor: .systemRed) : (unchecked ? Color(nsColor: .systemOrange) : Color(nsColor: .systemGreen))
         let title: String = {
             if foundCount > 0 { return "Found \(foundCount) of \(rows.count)" }
             if unchecked { return "Some checks couldn't run" }
@@ -234,6 +235,30 @@ struct ContentView: View {
         return lines.joined(separator: " ")
     }
 
+    private var mobileNote: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            Text(VendorResponses.mobileNote)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
     private func sectionView(_ section: GlanceSection) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if section.allClear {
@@ -254,7 +279,7 @@ struct ContentView: View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(.green)
+                .foregroundStyle(Color(nsColor: .systemGreen))
                 .frame(width: 26)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -267,9 +292,16 @@ struct ContentView: View {
             Spacer(minLength: 8)
             Text("Not found")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.green)
+                .foregroundStyle(Color(nsColor: .systemGreen))
         }
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(section.title), \(section.summary)")
     }
@@ -287,7 +319,7 @@ struct ContentView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
         )
     }
 
@@ -597,9 +629,9 @@ private enum GlanceTone {
 
     var color: Color {
         switch self {
-        case .clear: return .green
-        case .found: return .red
-        case .unchecked: return .orange
+        case .clear: return Color(nsColor: .systemGreen)
+        case .found: return Color(nsColor: .systemRed)
+        case .unchecked: return Color(nsColor: .systemOrange)
         }
     }
 
