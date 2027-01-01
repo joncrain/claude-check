@@ -3,13 +3,13 @@ import Foundation
 public enum ReportRenderer {
     public static func markdown(_ report: ScanReport, includeTitles: Bool) -> String {
         var lines: [String] = []
-        lines.append("# Claude Desktop local check")
+        lines.append("# Phone Home local check")
         lines.append("")
-        lines.append("This report was produced offline. It does not include account IDs, cookie values, or fingerprint hashes.")
+        lines.append("This report was produced offline. It does not include account IDs, cookie values, fingerprint hashes, or secret values.")
         if includeTitles {
-            lines.append("Chat titles were included because they were explicitly revealed.")
+            lines.append("Chat titles and snapshot secret file names were included because they were explicitly revealed.")
         } else {
-            lines.append("Chat titles were left out. Reveal them in the app if you want to see what a beacon stored.")
+            lines.append("Chat titles and snapshot secret file names were left out. Reveal them in the app if you want to see them.")
         }
         lines.append("")
         lines.append("Scanned: \(iso(report.scannedAt))")
@@ -28,6 +28,23 @@ public enum ReportRenderer {
         }
         if report.claudeRunning {
             lines.append("- Claude Desktop was running during this scan. Quit it and scan again for a complete cache read.")
+        }
+        lines.append("- \(VendorResponses.mobileNote)")
+        lines.append("")
+        lines.append("## ChatGPT Desktop")
+        lines.append("")
+        if report.chatgptInstall.found {
+            lines.append("- App: \(report.chatgptInstall.path ?? "unknown")")
+            lines.append("- Version: \(report.chatgptInstall.version ?? "unknown")")
+            lines.append("- Bundle id: \(report.chatgptInstall.bundleIdentifier ?? "unknown")")
+        } else {
+            lines.append("- App: not found")
+        }
+        for note in report.chatgptInstall.notes {
+            lines.append("- \(note)")
+        }
+        if report.chatgptRunning {
+            lines.append("- ChatGPT Desktop was running during this scan. Quit it and scan again.")
         }
         lines.append("")
 
@@ -51,7 +68,7 @@ public enum ReportRenderer {
                 lines.append("- \(detail)")
             }
             if includeTitles && !check.revealedTitles.isEmpty {
-                lines.append("- Revealed page titles:")
+                lines.append(check.id == "chatgpt-snapshots" ? "- Revealed snapshot files and secret types:" : "- Revealed page titles:")
                 for title in check.revealedTitles {
                     lines.append("  - \(title)")
                 }
@@ -74,7 +91,7 @@ public enum ReportRenderer {
             lines.append("")
         }
 
-        lines.append("Finding nothing is not proof that nothing ran. Logs rotate, records can be deleted, and Claude clears its cache.")
+        lines.append("Finding nothing is not proof that nothing ran. Logs rotate, records can be deleted, Claude clears its cache, and ChatGPT Desktop prunes diff snapshots after about seven days.")
         lines.append("")
         return lines.joined(separator: "\n")
     }

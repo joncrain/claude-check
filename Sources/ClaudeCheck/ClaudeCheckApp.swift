@@ -10,7 +10,7 @@ struct ClaudeCheckApp: App {
             ContentView()
                 .frame(minWidth: 460, minHeight: 480)
         }
-        .defaultSize(width: 520, height: 680)
+        .defaultSize(width: 560, height: 780)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -55,7 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {
             guard let window = NSApp.windows.first else { return }
-            window.setContentSize(NSSize(width: 520, height: 680))
+            window.setContentSize(NSSize(width: 560, height: 780))
+            if CommandLine.arguments.contains("--dark") {
+                window.appearance = NSAppearance(named: .darkAqua)
+            }
             window.center()
         }
     }

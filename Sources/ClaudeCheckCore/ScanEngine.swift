@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ScanEngine {
-    public static func scan(paths: ScanPaths = .systemDefault(), claudeRunning: Bool = false) -> ScanReport {
+    public static func scan(paths: ScanPaths = .systemDefault(), claudeRunning: Bool = false, chatgptRunning: Bool = false) -> ScanReport {
         var accessIssues: [AccessIssue] = []
         var coverage: [String] = []
         var incomplete = false
@@ -15,7 +15,13 @@ public enum ScanEngine {
         let sift = checkSift(paths: paths, install: install, dataReadable: dataAccess.readable, dataDenied: dataAccess.denied, issues: &accessIssues, coverage: &coverage)
         let related = checkRelated(paths: paths, install: install, coverage: &coverage)
 
-        if umber.status == .inconclusive || summit.status == .inconclusive || sift.status == .inconclusive {
+        let chatgptInstall = ChatGPTScan.inspectInstall(paths: paths, coverage: &coverage)
+        let chatgptVersion = ChatGPTScan.versionCheck(install: chatgptInstall, chatgptRunning: chatgptRunning)
+        let snapshots = ChatGPTScan.snapshotCheck(paths: paths, issues: &accessIssues, coverage: &coverage)
+        let settings = ChatGPTScan.settingsCheck(paths: paths, issues: &accessIssues, coverage: &coverage)
+
+        if umber.status == .inconclusive || summit.status == .inconclusive || sift.status == .inconclusive
+            || chatgptVersion.status == .inconclusive || snapshots.status == .inconclusive || settings.status == .inconclusive {
             incomplete = true
         }
         if !accessIssues.isEmpty {
@@ -25,11 +31,16 @@ public enum ScanEngine {
         if claudeRunning {
             coverage.append("Claude Desktop looks open. Quit it completely and scan again so cache and storage files are not mid-write.")
         }
+        if chatgptRunning {
+            coverage.append("ChatGPT Desktop looks open. Quit it completely and scan again so snapshot files are not mid-write.")
+        }
 
         return ScanReport(
             claudeRunning: claudeRunning,
+            chatgptRunning: chatgptRunning,
             install: install,
-            checks: [umber, summit, sift] + related,
+            chatgptInstall: chatgptInstall,
+            checks: [umber, summit, sift] + related + [chatgptVersion, snapshots, settings],
             accessIssues: accessIssues,
             coverageNotes: coverage,
             incomplete: incomplete,
@@ -435,6 +446,12 @@ public enum ScanEngine {
             summary = "No Sift configuration or retained cache evidence was found."
         }
 
+        details.append("Anthropic's response")
+        details.append(VendorResponses.siftSummary)
+        details.append(VendorResponses.siftDesktopRange)
+        details.append(Sources.anthropicSift.url)
+        details.append(VendorResponses.mobileNote)
+
         return CheckResult(
             id: "sift",
             name: "Sift",
@@ -442,7 +459,7 @@ public enum ScanEngine {
             summary: summary,
             explanation: "Sift is a fraud-detection vendor Anthropic lists as a subprocessor. Claude Desktop loads its script from s-cdn.anthropic.com, which CNAMEs to b-0.hexagon-cdn.com. The script sends a 1×1 GIF whose address can include the page title, account ID, and device signals. David Bellamy published a cache file whose title field held a private chat title. This app counts those beacons and keeps titles behind an explicit reveal. Account IDs, cookie values, and fingerprint hashes are never displayed.",
             details: details,
-            sources: [Sources.liteLoader, Sources.bellamy, Sources.layoutXML, Sources.antScan],
+            sources: [Sources.liteLoader, Sources.bellamy, Sources.layoutXML, Sources.antScan, Sources.anthropicSift],
             revealedTitles: titles
         )
     }

@@ -47,4 +47,13 @@ final class VersioningTests: XCTestCase {
         XCTAssertTrue(a! < b!)
         XCTAssertNil(ClaudeVersion(parsing: "not-a-version"))
     }
+
+    func testChatGPTDiffUploadRange() {
+        XCTAssertFalse(Versioning.chatgptDiffUploadAffected("26.527.60818"))
+        XCTAssertTrue(Versioning.chatgptDiffUploadAffected("26.601.20914"))
+        XCTAssertTrue(Versioning.chatgptDiffUploadAffected("26.1218.102019"))
+        XCTAssertFalse(Versioning.chatgptDiffUploadAffected("not-a-version"))
+        XCTAssertTrue(Versioning.chatgptVersionAdvice(for: "26.1218.102019").contains("No fixed"))
+        XCTAssertFalse(Versioning.chatgptVersionAdvice(for: "26.1218.102019").localizedCaseInsensitiveContains("fixed in"))
+    }
 }

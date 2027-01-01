@@ -84,4 +84,27 @@ public enum Versioning {
         }
         return "This version is outside the documented Umber Finch ranges. File checks below still look for leftover records and for Sift."
     }
+
+    /// Authon, citing the openai/codex#71902 follow-up: the raw-diff analytics
+    /// implementation first appears in 26.601.20914 (June 2, 2026) and is absent
+    /// from 26.527.60818 (June 1). No source publishes a fixed client version.
+    public static let chatgptDiffUploadStart = "26.601.20914"
+    public static let chatgptDiffUploadAbsent = "26.527.60818"
+
+    public static func chatgptDiffUploadAffected(_ raw: String) -> Bool {
+        guard let version = ClaudeVersion(parsing: raw),
+              let start = ClaudeVersion(parsing: chatgptDiffUploadStart)
+        else { return false }
+        return version >= start
+    }
+
+    public static func chatgptVersionAdvice(for raw: String?) -> String {
+        guard let raw, ClaudeVersion(parsing: raw) != nil else {
+            return "ChatGPT.app was found, but its version could not be read. Builds from June 2026 onward had the bug. No fixed client version has been published."
+        }
+        if chatgptDiffUploadAffected(raw) {
+            return "This version is at or after \(chatgptDiffUploadStart) (June 2, 2026), the earliest inspected build that contained the raw-diff analytics code. \(chatgptDiffUploadAbsent) (June 1) did not. OpenAI says it disabled the feature and its servers discard these events. No fixed ChatGPT Desktop version has been published."
+        }
+        return "This version is before \(chatgptDiffUploadStart). The June 1 build \(chatgptDiffUploadAbsent) did not contain the raw-diff analytics code. Later builds from June 2026 onward had the bug. No fixed client version has been published."
+    }
 }
