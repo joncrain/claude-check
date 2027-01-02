@@ -11,7 +11,12 @@ final class ScanStatusTests: XCTestCase {
         XCTAssertFalse(report.install.found)
         XCTAssertFalse(report.incomplete)
         XCTAssertEqual(report.exitCode, 0)
-        XCTAssertEqual(report.checks.map(\.status), [.notFound, .notFound, .notFound])
+        XCTAssertEqual(report.checks.first { $0.id == "umber-finch" }?.status, .notFound)
+        XCTAssertEqual(report.checks.first { $0.id == "glistening-summit" }?.status, .notFound)
+        XCTAssertEqual(report.checks.first { $0.id == "sift" }?.status, .notFound)
+        XCTAssertEqual(report.checks.first { $0.id == "chatgpt-version" }?.status, .notFound)
+        XCTAssertEqual(report.checks.first { $0.id == "chatgpt-snapshots" }?.status, .notFound)
+        XCTAssertEqual(report.checks.first { $0.id == "chatgpt-settings" }?.status, .notFound)
         XCTAssertTrue(report.checks.allSatisfy { $0.status != .inconclusive })
         XCTAssertFalse(report.accessIssues.contains { $0.message.localizedCaseInsensitiveContains("blocked") })
     }

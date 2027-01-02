@@ -104,10 +104,15 @@ enum FileSearch {
     }
 
     static func shortened(_ path: String, home: URL) -> String {
-        let homePath = home.path
-        if path == homePath { return "~" }
-        if path.hasPrefix(homePath + "/") {
-            return "~" + path.dropFirst(homePath.count)
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let homePath = home.resolvingSymlinksInPath().path
+        if resolved == homePath { return "~" }
+        if resolved.hasPrefix(homePath + "/") {
+            return "~" + resolved.dropFirst(homePath.count)
+        }
+        if path == home.path { return "~" }
+        if path.hasPrefix(home.path + "/") {
+            return "~" + path.dropFirst(home.path.count)
         }
         return path
     }

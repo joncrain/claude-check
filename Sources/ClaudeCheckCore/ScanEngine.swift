@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ScanEngine {
-    public static func scan(paths: ScanPaths = .systemDefault(), claudeRunning: Bool = false) -> ScanReport {
+    public static func scan(paths: ScanPaths = .systemDefault(), claudeRunning: Bool = false, chatgptRunning: Bool = false) -> ScanReport {
         var accessIssues: [AccessIssue] = []
         var coverage: [String] = []
         var incomplete = false
@@ -15,7 +15,13 @@ public enum ScanEngine {
         let sift = checkSift(paths: paths, install: install, dataReadable: dataAccess.readable, dataDenied: dataAccess.denied, issues: &accessIssues, coverage: &coverage)
         let related = checkRelated(paths: paths, install: install, coverage: &coverage)
 
-        if umber.status == .inconclusive || summit.status == .inconclusive || sift.status == .inconclusive {
+        let chatgptInstall = ChatGPTScan.inspectInstall(paths: paths, coverage: &coverage)
+        let chatgptVersion = ChatGPTScan.versionCheck(install: chatgptInstall, chatgptRunning: chatgptRunning)
+        let snapshots = ChatGPTScan.snapshotCheck(paths: paths, issues: &accessIssues, coverage: &coverage)
+        let settings = ChatGPTScan.settingsCheck(paths: paths, issues: &accessIssues, coverage: &coverage)
+
+        if umber.status == .inconclusive || summit.status == .inconclusive || sift.status == .inconclusive
+            || chatgptVersion.status == .inconclusive || snapshots.status == .inconclusive || settings.status == .inconclusive {
             incomplete = true
         }
         if !accessIssues.isEmpty {
@@ -25,11 +31,16 @@ public enum ScanEngine {
         if claudeRunning {
             coverage.append("Claude Desktop looks open. Quit it completely and scan again so cache and storage files are not mid-write.")
         }
+        if chatgptRunning {
+            coverage.append("ChatGPT Desktop looks open. Quit it completely and scan again so snapshot files are not mid-write.")
+        }
 
         return ScanReport(
             claudeRunning: claudeRunning,
+            chatgptRunning: chatgptRunning,
             install: install,
-            checks: [umber, summit, sift] + related,
+            chatgptInstall: chatgptInstall,
+            checks: [umber, summit, sift] + related + [chatgptVersion, snapshots, settings],
             accessIssues: accessIssues,
             coverageNotes: coverage,
             incomplete: incomplete,
@@ -177,13 +188,13 @@ public enum ScanEngine {
                 switch record.name {
                 case "umber-finch":
                     started = true
-                    details.append("umber-finch.json is present, which researchers read as the app asking the server for permission.")
+                    details.append("umber-finch.json is present.")
                 case "umber-finch-2":
                     activated = true
-                    details.append("umber-finch-2.json is present, the macOS Apple attestation record written after the server sent the unlock key.")
+                    details.append("umber-finch-2.json is present.")
                 case "umber-finch-3":
                     ran = true
-                    details.append("umber-finch-3.json is present, written after the server accepted a report.")
+                    details.append("umber-finch-3.json is present.")
                 default:
                     break
                 }
@@ -200,13 +211,10 @@ public enum ScanEngine {
         coverage.append("Read \(logs.filesRead) Claude log file(s).")
         if logs.workerForked {
             activated = true
-            details.append("A log line shows [umber-finch] worker forked, which LayoutXML and claude-inspector treat as the module being unlocked.")
+            details.append("Logs show [umber-finch] worker forked.")
         } else if !logs.umberLines.isEmpty {
             started = true
-            details.append("Logs mention umber-finch. ant-scan notes that some of those lines are on the error path, so they are not treated as proof a report was sent.")
-        }
-        if logs.otherHelperForks > 0 {
-            details.append("Logs also show other helpers starting, which means logging was working for at least part of the retained window.")
+            details.append("Logs mention umber-finch.")
         }
         if !logs.versions.isEmpty {
             details.append("Versions mentioned in logs: \(logs.versions.joined(separator: ", ")).")
@@ -241,7 +249,7 @@ public enum ScanEngine {
             name: "Umber Finch",
             status: status,
             summary: summary,
-            explanation: "Umber Finch was an encrypted device-check module shipped as resources/umber-finch.bin. The server had to send a key before it could run. Researchers distinguish three local records: umber-finch.json (started), umber-finch-2.json or a worker-forked log line (activated), and umber-finch-3.json (report accepted). Record contents can include keys, so this app prints only names and timestamps.",
+            explanation: "Encrypted device-check module. Local records show whether it started, unlocked, or sent a report. This app shows only record names and times.",
             details: details,
             sources: [Sources.liteLoader, Sources.anthropic, Sources.layoutXML, Sources.inspector, Sources.ghostrev]
         )
@@ -290,11 +298,11 @@ public enum ScanEngine {
             }
             if storage.next {
                 started = true
-                details.append("Local Storage contains cai_glistening_summit.next, written when the check starts.")
+                details.append("Local Storage contains cai_glistening_summit.next.")
             }
             if storage.last {
                 prepared = true
-                details.append("Local Storage contains cai_glistening_summit.last, written before a report after a single sign-on login.")
+                details.append("Local Storage contains cai_glistening_summit.last.")
             }
             if storage.filesRead > 0 && !storage.next && !storage.last {
                 details.append("No cai_glistening_summit.next or .last key was found in local storage.")
@@ -304,7 +312,7 @@ public enum ScanEngine {
             for dir in cacheDirs {
                 if directoryContains(dir, needle: Data("cai_glistening_summit".utf8)) {
                     started = true
-                    details.append("A cached web bundle still contains cai_glistening_summit. Claude can load newer web code than the installed app ships.")
+                    details.append("A cached web bundle still contains cai_glistening_summit.")
                     break
                 }
             }
@@ -334,7 +342,7 @@ public enum ScanEngine {
             name: "Glistening Summit",
             status: status,
             summary: summary,
-            explanation: "Glistening Summit is a browser-side anti-fraud report in Claude's web code, not the native Umber Finch module. It lives in ion-dist.asar under the flag cai_glistening_summit. Local Storage keys cai_glistening_summit.next and .last are the traces LayoutXML documented. Other flags with glistening or summit in the name are unrelated.",
+            explanation: "Browser report code in Claude's bundled web archive. Local Storage keys show whether it started or prepared a report.",
             details: details,
             sources: [Sources.liteLoader, Sources.layoutXML, Sources.antScan]
         )
@@ -435,14 +443,20 @@ public enum ScanEngine {
             summary = "No Sift configuration or retained cache evidence was found."
         }
 
+        details.append("Anthropic's response")
+        details.append(VendorResponses.siftSummary)
+        details.append(VendorResponses.siftDesktopRange)
+        details.append(Sources.anthropicSift.url)
+        details.append(VendorResponses.mobileNote)
+
         return CheckResult(
             id: "sift",
             name: "Sift",
             status: status,
             summary: summary,
-            explanation: "Sift is a fraud-detection vendor Anthropic lists as a subprocessor. Claude Desktop loads its script from s-cdn.anthropic.com, which CNAMEs to b-0.hexagon-cdn.com. The script sends a 1×1 GIF whose address can include the page title, account ID, and device signals. David Bellamy published a cache file whose title field held a private chat title. This app counts those beacons and keeps titles behind an explicit reveal. Account IDs, cookie values, and fingerprint hashes are never displayed.",
+            explanation: "Fraud script that can send page titles in image requests. Titles stay hidden until you reveal them. Account IDs, cookies, and fingerprints are never shown.",
             details: details,
-            sources: [Sources.liteLoader, Sources.bellamy, Sources.layoutXML, Sources.antScan],
+            sources: [Sources.liteLoader, Sources.bellamy, Sources.layoutXML, Sources.antScan, Sources.anthropicSift],
             revealedTitles: titles
         )
     }
@@ -468,7 +482,7 @@ public enum ScanEngine {
             summary: siblingHits.isEmpty
                 ? "The Console and trust-portal sibling flags were not found in the bundled web code."
                 : "Sibling flags from the same browser-report machinery are still in the bundled web code.",
-            explanation: "sysnote reported console_mellow_thicket and verification_portal_dapper_pebble next to Glistening Summit in 20.3155.2, and gone from 20.10192.1. They are related named components, not the Umber Finch module.",
+            explanation: "Sibling flags reported next to Glistening Summit. They are not the Umber Finch module.",
             details: siblingHits,
             sources: [SourceLink(title: "sysnote Glistening Summit comparison", url: "https://sysnote.net/news/claude-desktop-20-10192-1-drops-glistening-summit-a-browser-device-signal-check")]
         ))
@@ -483,7 +497,7 @@ public enum ScanEngine {
             summary: hcaptcha
                 ? "The bundled web code still contains browser_report or hCaptcha markers."
                 : "Those browser-report markers were not found.",
-            explanation: "claude-inspector reports browser_report, session_report, and js.hcaptcha.com apart from the Umber Finch verdict, because that web-view path was present across several builds. This app does the same and does not treat those strings as proof a report was sent.",
+            explanation: "Browser-report markers checked separately from Umber Finch. They are not proof a report was sent.",
             details: [],
             sources: [Sources.inspector]
         ))

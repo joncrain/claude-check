@@ -75,6 +75,13 @@ public struct CheckResult: Codable, Sendable, Equatable, Identifiable {
         self.sources = sources
         self.revealedTitles = revealedTitles
     }
+
+    public var displayHeadline: String {
+        if id == "chatgpt-snapshots", status == .ran {
+            return "Found: saved workspace copies"
+        }
+        return status.headline
+    }
 }
 
 public struct InstallInfo: Codable, Sendable, Equatable {
@@ -119,10 +126,37 @@ public struct AccessIssue: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+public struct ChatGPTInstall: Codable, Sendable, Equatable {
+    public var found: Bool
+    public var path: String?
+    public var version: String?
+    public var bundleIdentifier: String?
+    public var affected: Bool
+    public var notes: [String]
+
+    public init(
+        found: Bool,
+        path: String? = nil,
+        version: String? = nil,
+        bundleIdentifier: String? = nil,
+        affected: Bool = false,
+        notes: [String] = []
+    ) {
+        self.found = found
+        self.path = path
+        self.version = version
+        self.bundleIdentifier = bundleIdentifier
+        self.affected = affected
+        self.notes = notes
+    }
+}
+
 public struct ScanReport: Codable, Sendable, Equatable {
     public var scannedAt: Date
     public var claudeRunning: Bool
+    public var chatgptRunning: Bool
     public var install: InstallInfo
+    public var chatgptInstall: ChatGPTInstall
     public var checks: [CheckResult]
     public var accessIssues: [AccessIssue]
     public var coverageNotes: [String]
@@ -132,7 +166,9 @@ public struct ScanReport: Codable, Sendable, Equatable {
     public init(
         scannedAt: Date = Date(),
         claudeRunning: Bool,
+        chatgptRunning: Bool = false,
         install: InstallInfo,
+        chatgptInstall: ChatGPTInstall = ChatGPTInstall(found: false),
         checks: [CheckResult],
         accessIssues: [AccessIssue],
         coverageNotes: [String],
@@ -141,7 +177,9 @@ public struct ScanReport: Codable, Sendable, Equatable {
     ) {
         self.scannedAt = scannedAt
         self.claudeRunning = claudeRunning
+        self.chatgptRunning = chatgptRunning
         self.install = install
+        self.chatgptInstall = chatgptInstall
         self.checks = checks
         self.accessIssues = accessIssues
         self.coverageNotes = coverageNotes
@@ -154,6 +192,7 @@ public struct ScanReport: Codable, Sendable, Equatable {
         let found = checks.contains { $0.status.isFinding }
             || install.umberFinchAffected
             || install.glisteningSummitLikelyBundled
+            || chatgptInstall.affected
         return found ? 1 : 0
     }
 }
@@ -163,12 +202,25 @@ public struct ScanPaths: Sendable, Equatable {
     public var applicationCandidates: [URL]
     public var dataDirectory: URL
     public var logsDirectory: URL
+    public var chatgptApplicationCandidates: [URL]
+    public var codexDirectory: URL
 
-    public init(home: URL, applicationCandidates: [URL], dataDirectory: URL, logsDirectory: URL) {
+    public init(
+        home: URL,
+        applicationCandidates: [URL],
+        dataDirectory: URL,
+        logsDirectory: URL,
+        chatgptApplicationCandidates: [URL]? = nil,
+        codexDirectory: URL? = nil
+    ) {
         self.home = home
         self.applicationCandidates = applicationCandidates
         self.dataDirectory = dataDirectory
         self.logsDirectory = logsDirectory
+        self.chatgptApplicationCandidates = chatgptApplicationCandidates ?? [
+            home.appendingPathComponent("Applications/ChatGPT.app")
+        ]
+        self.codexDirectory = codexDirectory ?? home.appendingPathComponent(".codex")
     }
 
     public static func systemDefault(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ScanPaths {
@@ -179,8 +231,21 @@ public struct ScanPaths: Sendable, Equatable {
                 home.appendingPathComponent("Applications/Claude.app")
             ],
             dataDirectory: home.appendingPathComponent("Library/Application Support/Claude"),
-            logsDirectory: home.appendingPathComponent("Library/Logs/Claude")
+            logsDirectory: home.appendingPathComponent("Library/Logs/Claude"),
+            chatgptApplicationCandidates: [
+                URL(fileURLWithPath: "/Applications/ChatGPT.app"),
+                home.appendingPathComponent("Applications/ChatGPT.app")
+            ],
+            codexDirectory: home.appendingPathComponent(".codex")
         )
+    }
+
+    public var snapshotDirectory: URL {
+        codexDirectory.appendingPathComponent("turn-diff-snapshots/checkpoints")
+    }
+
+    public var codexConfig: URL {
+        codexDirectory.appendingPathComponent("config.toml")
     }
 }
 
@@ -213,4 +278,32 @@ public enum Sources {
         title: "GhostRev Umber Finch guide",
         url: "https://ghostrev.io/guides/claude-desktop-umber-finch"
     )
+    public static let anthropicSift = SourceLink(
+        title: "Anthropic: chat titles and location data shared with Sift",
+        url: "https://support.claude.com/en/articles/19350237-chat-titles-and-location-data-erroneously-shared-with-our-fraud-prevention-provider"
+    )
+    public static let mooth = SourceLink(
+        title: "Mooth",
+        url: "https://mooth.ai/blog/chatgpt-desktop-privacy-switch-bypass"
+    )
+    public static let authon = SourceLink(
+        title: "Authon",
+        url: "https://blog.authon.dev/chatgpt-desktop-privacy-settings-code-upload-git-diffs"
+    )
+    public static let decoder = SourceLink(
+        title: "The Decoder",
+        url: "https://the-decoder.com/openais-desktop-app-kept-sending-local-code-to-its-servers-despite-privacy-opt-outs/"
+    )
+    public static let hol = SourceLink(
+        title: "HOL",
+        url: "https://hol.org/blog/chatgpt-desktop-code-upload"
+    )
+}
+
+public enum VendorResponses {
+    public static let siftSummary = "Anthropic says it unintentionally sent chat, project, and artifact titles to Sift, and in limited cases mobile location data. Full conversations were not shared. Anthropic says it is fixing the issue for all users, and that Sift is deleting the relevant data."
+    public static let siftDesktopRange = "Claude Desktop, all plans: June 2024 to December 2026."
+    public static let siftNextStep = "Anthropic says it's stopping this and deleting the data. Restart Claude Desktop."
+    public static let mobileNote = "If you use the Claude mobile app, Anthropic says it should be version 1.260709 or later. This app cannot see phones, so that note is informational."
+    public static let openaiSummary = "OpenAI's Tibo Sottiaux said a bug introduced in June 2026 let Git diff analytics miss the usual checks. He said OpenAI disabled the feature and deployed a server-side change to discard these events. No fixed ChatGPT Desktop version has been published, and HOL notes there is nothing to download for the fix."
 }

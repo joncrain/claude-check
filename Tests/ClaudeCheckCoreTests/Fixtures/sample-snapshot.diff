@@ -1,0 +1,10 @@
+diff --git a/.env.local b/.env.local
+new file mode 100644
+--- /dev/null
++++ b/.env.local
+@@ -0,0 +1,5 @@
++FAKE_PHONE_HOME_VALUE=not-a-real-secret
++AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
++OPENAI_API_KEY=sk-fakePhoneHomeFixture000000000000
++GITHUB_TOKEN=ghp_fakePhoneHomeFixtureToken00000000
++GITHUB_PAT=github_pat_fakePhoneHomeFixture000000

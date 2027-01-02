@@ -6,7 +6,7 @@ let output = CommandLine.arguments.count > 1
     : FileManager.default.currentDirectoryPath + "/AppIcon.icns"
 
 let iconset = FileManager.default.temporaryDirectory
-    .appendingPathComponent("ClaudeCheck-\(UUID().uuidString).iconset")
+    .appendingPathComponent("Tattlebug-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 
 let sizes: [(String, Int)] = [

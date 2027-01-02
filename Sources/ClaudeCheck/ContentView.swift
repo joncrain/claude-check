@@ -5,6 +5,7 @@ struct ContentView: View {
     @StateObject private var model = ScanViewModel()
     @State private var scanPulse = false
     @State private var expandedRows: Set<String> = []
+    @State private var expandedSections: Set<String> = []
     @State private var showCredits = false
 
     var body: some View {
@@ -19,6 +20,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        .toolbarBackground(Color(nsColor: .windowBackgroundColor), for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .automatic) {
                 Button {
@@ -55,11 +58,31 @@ struct ContentView: View {
             if let row = launchValue("--expand") {
                 expandedRows.insert(row)
             }
+            if CommandLine.arguments.contains("--reveal-titles") {
+                model.revealTitles = true
+            }
+            if CommandLine.arguments.contains("--reveal-secrets") {
+                model.revealSecrets = true
+            }
             if CommandLine.arguments.contains("--credits") {
                 showCredits = true
             }
             if CommandLine.arguments.contains("--autoscan") {
                 model.scan()
+            }
+        }
+        .onChange(of: model.report) { report in
+            guard let report else { return }
+            for section in sections(report) where !section.allClear {
+                expandedSections.insert(section.id)
+            }
+            if let row = launchValue("--expand") {
+                expandedRows.insert(row)
+                if row.hasPrefix("chatgpt") {
+                    expandedSections.insert("chatgpt")
+                } else {
+                    expandedSections.insert("claude")
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .scanClaudeCheck)) { _ in
@@ -87,17 +110,17 @@ struct ContentView: View {
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text("Check whether Claude Desktop tracked this Mac")
+            Text("See whether your AI desktop apps left traces on this Mac.")
                 .font(.title.weight(.semibold))
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 400)
+                .frame(maxWidth: 420)
             Button("Scan") {
                 model.scan()
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            Text("Quit Claude first")
+            Text("Quit Claude and ChatGPT first")
                 .font(.body)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -120,7 +143,7 @@ struct ContentView: View {
                 .controlSize(.regular)
             Text("Scanning this Mac…")
                 .font(.title3)
-            Text("Quit Claude first")
+            Text("Quit Claude and ChatGPT first")
                 .font(.body)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -129,26 +152,17 @@ struct ContentView: View {
     }
 
     private func results(_ report: ScanReport) -> some View {
-        let rows = glanceRows(report)
+        let groups = sections(report)
+        let rows = groups.flatMap(\.rows)
         let foundCount = rows.filter { $0.tone == .found }.count
         let unchecked = rows.contains { $0.tone == .unchecked }
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 verdict(report: report, foundCount: foundCount, unchecked: unchecked, rows: rows)
-                VStack(spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        glanceRow(row)
-                        if index < rows.count - 1 {
-                            Divider().padding(.leading, 48)
-                        }
-                    }
+                ForEach(groups) { section in
+                    sectionView(section)
                 }
-                .background(Color(nsColor: .controlBackgroundColor))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                )
+                mobileNote
                 if let export = model.exportMessage {
                     Text(export)
                         .font(.body)
@@ -157,17 +171,19 @@ struct ContentView: View {
             }
             .padding(20)
         }
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private func verdict(report: ScanReport, foundCount: Int, unchecked: Bool, rows: [GlanceRow]) -> some View {
-        let notInstalled = !report.install.found && !report.dataFolderFound && foundCount == 0 && !unchecked
+        let neitherInstalled = !report.install.found && !report.dataFolderFound && !report.chatgptInstall.found
         let symbol = foundCount > 0 ? "exclamationmark.triangle.fill" : (unchecked ? "questionmark.circle.fill" : "checkmark.shield.fill")
-        let color: Color = foundCount > 0 ? .red : (unchecked ? .orange : .green)
+        let color: Color = foundCount > 0 ? Color(nsColor: .systemRed) : (unchecked ? Color(nsColor: .systemOrange) : Color(nsColor: .systemGreen))
         let title: String = {
-            if foundCount > 0 { return "Found \(foundCount) of 5" }
+            if foundCount > 0 { return "Found \(foundCount) of \(rows.count)" }
             if unchecked { return "Some checks couldn't run" }
-            if notInstalled { return "Claude Desktop isn't on this Mac, so there's nothing to worry about." }
-            return "No Claude tracking found on this Mac"
+            if neitherInstalled { return "Neither desktop app is on this Mac, so there's nothing to worry about." }
+            return "No traces found on this Mac"
         }()
         let subtitle: String = {
             if foundCount > 0 { return nextStep(rows) }
@@ -175,8 +191,7 @@ struct ContentView: View {
                 return report.accessIssues.first?.message
                     ?? "Open System Settings → Privacy & Security → Full Disk Access, add this app, then scan again."
             }
-            if notInstalled { return "The five checks below came back clean." }
-            return "The five checks below came back clean."
+            return "The checks below came back clean."
         }()
         return VStack(spacing: 8) {
             Image(systemName: symbol)
@@ -191,7 +206,7 @@ struct ContentView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 440)
+                .frame(maxWidth: 460)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -207,7 +222,12 @@ struct ContentView: View {
             lines.append("Update Claude to remove the hidden checks.")
         }
         if found("sift") {
-            lines.append("Sift is still in current versions; updating won't remove it.")
+            lines.append(VendorResponses.siftNextStep)
+        }
+        if found("chatgpt-snapshots") {
+            lines.append("Rotate any keys listed in the snapshot details. You can delete the snapshots yourself.")
+        } else if found("chatgpt-version") {
+            lines.append("OpenAI says it disabled the ChatGPT Desktop upload and its servers discard these events. No fixed client version has been published.")
         }
         if lines.isEmpty {
             return "Open a row to see what was found."
@@ -215,14 +235,110 @@ struct ContentView: View {
         return lines.joined(separator: " ")
     }
 
+    private var mobileNote: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            Text(VendorResponses.mobileNote)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func sectionView(_ section: GlanceSection) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if section.allClear {
+                DisclosureGroup(isExpanded: sectionExpansion(for: section.id)) {
+                    rowList(section.rows)
+                } label: {
+                    sectionSummary(section)
+                }
+            } else {
+                Text(section.title)
+                    .font(.title3.weight(.semibold))
+                rowList(section.rows)
+            }
+        }
+    }
+
+    private func sectionSummary(_ section: GlanceSection) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Color(nsColor: .systemGreen))
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(section.title)
+                    .font(.title3.weight(.semibold))
+                Text(section.summary)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text("Not found")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color(nsColor: .systemGreen))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(section.title), \(section.summary)")
+    }
+
+    private func rowList(_ rows: [GlanceRow]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                glanceRow(row)
+                if index < rows.count - 1 {
+                    Divider().padding(.leading, 48)
+                }
+            }
+        }
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+    }
+
     private func glanceRow(_ row: GlanceRow) -> some View {
         DisclosureGroup(isExpanded: expansion(for: row.id)) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(row.details.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                    if line == "Anthropic's response" {
+                        Text(line)
+                            .font(.body.weight(.semibold))
+                    } else if let url = URL(string: line), line.hasPrefix("https://") {
+                        Link(line, destination: url)
+                            .font(.body)
+                    } else {
+                        Text(line)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                 }
                 if !row.foundBy.isEmpty {
                     foundByLine(row.foundBy)
@@ -230,6 +346,15 @@ struct ContentView: View {
                 if row.id == "sift" && !row.titles.isEmpty {
                     Toggle("Reveal chat titles", isOn: $model.revealTitles)
                     if model.revealTitles {
+                        ForEach(Array(row.titles.enumerated()), id: \.offset) { _, title in
+                            Text(title)
+                                .font(.body.monospaced())
+                        }
+                    }
+                }
+                if row.id == "chatgpt-snapshots" && !row.titles.isEmpty {
+                    Toggle("Reveal snapshot files", isOn: $model.revealSecrets)
+                    if model.revealSecrets {
                         ForEach(Array(row.titles.enumerated()), id: \.offset) { _, title in
                             Text(title)
                                 .font(.body.monospaced())
@@ -294,7 +419,35 @@ struct ContentView: View {
         )
     }
 
-    private func glanceRows(_ report: ScanReport) -> [GlanceRow] {
+    private func sectionExpansion(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { expandedSections.contains(id) },
+            set: { isExpanded in
+                if isExpanded {
+                    expandedSections.insert(id)
+                } else {
+                    expandedSections.remove(id)
+                }
+            }
+        )
+    }
+
+    private func sections(_ report: ScanReport) -> [GlanceSection] {
+        let claude = claudeRows(report)
+        let chatgpt = chatgptRows(report)
+        return [
+            GlanceSection(id: "claude", title: "Claude Desktop", rows: claude, summary: sectionSummaryText(claude, app: "Claude Desktop", installed: report.install.found || report.dataFolderFound)),
+            GlanceSection(id: "chatgpt", title: "ChatGPT Desktop", rows: chatgpt, summary: sectionSummaryText(chatgpt, app: "ChatGPT Desktop", installed: report.chatgptInstall.found))
+        ]
+    }
+
+    private func sectionSummaryText(_ rows: [GlanceRow], app: String, installed: Bool) -> String {
+        if rows.contains(where: { $0.tone == .unchecked }) { return "Some checks couldn't run" }
+        if rows.contains(where: { $0.tone == .found }) { return "Something was found" }
+        return installed ? "Nothing found" : "Not installed"
+    }
+
+    private func claudeRows(_ report: ScanReport) -> [GlanceRow] {
         [
             GlanceRow(
                 id: "version",
@@ -343,11 +496,62 @@ struct ContentView: View {
         ]
     }
 
+    private func chatgptRows(_ report: ScanReport) -> [GlanceRow] {
+        [
+            GlanceRow(
+                id: "chatgpt-version",
+                name: "Installed app",
+                subtitle: chatgptVersionSubtitle(report),
+                tone: tone(report, id: "chatgpt-version"),
+                statusWord: chatgptVersionWord(report),
+                details: checkDetails(report, id: "chatgpt-version"),
+                foundBy: [Sources.mooth]
+            ),
+            GlanceRow(
+                id: "chatgpt-snapshots",
+                name: "Diff snapshots",
+                subtitle: "Saved workspace copies",
+                tone: tone(report, id: "chatgpt-snapshots"),
+                statusWord: statusWord(report, id: "chatgpt-snapshots"),
+                details: checkDetails(report, id: "chatgpt-snapshots"),
+                titles: report.checks.first { $0.id == "chatgpt-snapshots" }?.revealedTitles ?? [],
+                foundBy: [Sources.mooth]
+            ),
+            GlanceRow(
+                id: "chatgpt-settings",
+                name: "Settings",
+                subtitle: "Analytics and review mode",
+                tone: tone(report, id: "chatgpt-settings"),
+                statusWord: tone(report, id: "chatgpt-settings") == .unchecked ? "Couldn't check" : "Noted",
+                details: checkDetails(report, id: "chatgpt-settings"),
+                foundBy: [Sources.mooth]
+            )
+        ]
+    }
+
     private func versionSubtitle(_ report: ScanReport) -> String {
         if let version = report.install.version, !version.isEmpty {
             return version
         }
         return report.install.found ? "Version unknown" : "Not installed"
+    }
+
+    private func chatgptVersionSubtitle(_ report: ScanReport) -> String {
+        if let version = report.chatgptInstall.version, !version.isEmpty {
+            if let bundle = report.chatgptInstall.bundleIdentifier, !bundle.isEmpty {
+                return "\(version) · \(bundle)"
+            }
+            return version
+        }
+        return report.chatgptInstall.found ? "Version unknown" : "Not installed"
+    }
+
+    private func chatgptVersionWord(_ report: ScanReport) -> String {
+        switch tone(report, id: "chatgpt-version") {
+        case .found: return "Affected build"
+        case .unchecked: return "Couldn't check"
+        case .clear: return report.chatgptInstall.found ? "Not affected" : "Not installed"
+        }
     }
 
     private func versionFound(_ report: ScanReport) -> Bool {
@@ -362,12 +566,15 @@ struct ContentView: View {
         } else {
             lines.append("Claude.app was not found.")
         }
-        lines.append(report.install.updateAdvice)
-        lines.append(contentsOf: report.install.notes)
+        if versionFound(report) {
+            lines.append("Update Claude to remove the hidden checks.")
+        } else if report.install.found {
+            lines.append("This version is outside the documented Umber Finch range.")
+        }
         if report.claudeRunning {
             lines.append("Claude Desktop is open. Quit it and scan again.")
         }
-        for issue in report.accessIssues {
+        for issue in report.accessIssues where !issue.path.contains(".codex") {
             lines.append("\(issue.path): \(issue.message)")
         }
         return lines
@@ -390,7 +597,7 @@ struct ContentView: View {
 
     private func checkDetails(_ report: ScanReport, id: String) -> [String] {
         guard let check = report.checks.first(where: { $0.id == id }) else { return [] }
-        var lines = [check.status.headline, check.summary, check.explanation]
+        var lines = [check.explanation]
         lines.append(contentsOf: check.details)
         return lines
     }
@@ -422,9 +629,9 @@ private enum GlanceTone {
 
     var color: Color {
         switch self {
-        case .clear: return .green
-        case .found: return .red
-        case .unchecked: return .orange
+        case .clear: return Color(nsColor: .systemGreen)
+        case .found: return Color(nsColor: .systemRed)
+        case .unchecked: return Color(nsColor: .systemOrange)
         }
     }
 
@@ -448,6 +655,17 @@ private struct GlanceRow: Identifiable {
     var foundBy: [SourceLink] = []
 }
 
+private struct GlanceSection: Identifiable {
+    var id: String
+    var title: String
+    var rows: [GlanceRow]
+    var summary: String
+
+    var allClear: Bool {
+        rows.allSatisfy { $0.tone == .clear }
+    }
+}
+
 struct CreditsView: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -457,7 +675,7 @@ struct CreditsView: View {
                 .font(.title.weight(.bold))
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("These GitHub reports documented the checks. The command-line tools below were used to cross-check coverage. Their code was not copied.")
+                    Text("These reports documented the checks. The command-line tools below were used to cross-check Claude coverage. Their code was not copied.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -465,7 +683,15 @@ struct CreditsView: View {
                         title: "Found by",
                         links: [
                             (Sources.liteLoader, "Umber Finch, Glistening Summit, and the 30 December 2026 Sift follow-up"),
-                            (Sources.bellamy, "Claude Desktop Sift cache evidence")
+                            (Sources.bellamy, "Claude Desktop Sift cache evidence"),
+                            (Sources.mooth, "ChatGPT Desktop codex_turn_diff_event upload")
+                        ]
+                    )
+                    creditGroup(
+                        title: "Vendor responses",
+                        links: [
+                            (Sources.anthropicSift, VendorResponses.siftSummary),
+                            (Sources.decoder, VendorResponses.openaiSummary)
                         ]
                     )
                     creditGroup(
@@ -473,7 +699,9 @@ struct CreditsView: View {
                         links: [
                             (Sources.layoutXML, "Umber Finch stages, Glistening Summit storage keys, Sift cache counts"),
                             (Sources.antScan, "macOS cache locations, local storage keys, redaction rules"),
-                            (Sources.inspector, "Umber Finch install markers, records, and logs")
+                            (Sources.inspector, "Umber Finch install markers, records, and logs"),
+                            (Sources.authon, "ChatGPT Desktop version start and local snapshot checks"),
+                            (Sources.hol, "ChatGPT Desktop cleanup notes and the missing client fix")
                         ]
                     )
                 }
@@ -487,7 +715,7 @@ struct CreditsView: View {
             }
         }
         .padding(20)
-        .frame(width: 480, height: 600)
+        .frame(width: 520, height: 680)
     }
 
     private func dismissCredits() {

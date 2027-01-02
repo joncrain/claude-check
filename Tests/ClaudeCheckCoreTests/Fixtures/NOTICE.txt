@@ -1,4 +1,6 @@
-The cache fixtures in this folder are synthetic.
+The cache and ChatGPT snapshot fixtures in this folder are synthetic.
+They use obviously fake secret-looking values so the scanner can be tested
+without storing a real key.
 They use made-up chat titles and identifiers so the parser can be tested
 without storing a real Claude Desktop cache file.
 

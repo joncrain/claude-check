@@ -1,20 +1,25 @@
 #!/bin/zsh
 # shellcheck shell=bash
-# Read-only Claude Desktop checker for macOS. Uses only built-in tools.
-# Never deletes, modifies, or uploads Claude files.
+# Read-only checker for AI desktop apps on macOS. Uses only built-in tools.
+# Never deletes, modifies, or uploads app files.
 
 set -euo pipefail
 
 REVEAL_TITLES=0
 VERBOSE=0
-DATA_DIR="${HOME}/Library/Application Support/Claude"
-LOG_DIR="${HOME}/Library/Logs/Claude"
+SCAN_HOME="$HOME"
+DATA_DIR=""
+LOG_DIR=""
 APP_OVERRIDE=""
 LOG_OVERRIDE=""
+DATA_OVERRIDE=""
+CHATGPT_OVERRIDE=""
+CODEX_OVERRIDE=""
+HOME_OVERRIDE=""
 
 usage() {
-  printf '%s\n' "Usage: check.sh [--verbose] [--reveal-titles] [--data-dir PATH] [--log-dir PATH] [--app PATH]"
-  printf '%s\n' "Quit Claude Desktop before scanning. Exit codes:"
+  printf '%s\n' "Usage: tattlebug.sh [--verbose] [--reveal-titles] [--data-dir PATH] [--log-dir PATH] [--app PATH]"
+  printf '%s\n' "Quit Claude Desktop and ChatGPT Desktop before scanning. Exit codes:"
   printf '%s\n' "  0  scan finished, no named traces found"
   printf '%s\n' "  1  scan finished, at least one named trace found"
   printf '%s\n' "  2  scan incomplete (permissions or unreadable files)"
@@ -24,13 +29,29 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --verbose) VERBOSE=1; shift ;;
     --reveal-titles) REVEAL_TITLES=1; shift ;;
-    --data-dir) DATA_DIR="$2"; shift 2 ;;
+    --data-dir) DATA_OVERRIDE="$2"; shift 2 ;;
     --log-dir) LOG_OVERRIDE="$2"; shift 2 ;;
     --app) APP_OVERRIDE="$2"; shift 2 ;;
+    --home) HOME_OVERRIDE="$2"; shift 2 ;;
+    --chatgpt-app) CHATGPT_OVERRIDE="$2"; shift 2 ;;
+    --codex-dir) CODEX_OVERRIDE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) printf '%s\n' "Unknown option: $1" >&2; usage; exit 2 ;;
   esac
 done
+
+if [[ -n "$HOME_OVERRIDE" ]]; then
+  SCAN_HOME="$HOME_OVERRIDE"
+fi
+DATA_DIR="${SCAN_HOME}/Library/Application Support/Claude"
+LOG_DIR="${SCAN_HOME}/Library/Logs/Claude"
+CODEX_DIR="${SCAN_HOME}/.codex"
+if [[ -n "$DATA_OVERRIDE" ]]; then
+  DATA_DIR="$DATA_OVERRIDE"
+fi
+if [[ -n "$CODEX_OVERRIDE" ]]; then
+  CODEX_DIR="$CODEX_OVERRIDE"
+fi
 
 shorten() {
   local path="$1"
@@ -61,6 +82,15 @@ UMBER_FOUND=0
 SUMMIT_FOUND=0
 SIFT_FOUND=0
 RELATED_FOUND=0
+CHATGPT_APP_FOUND=0
+CHATGPT_VERSION=""
+CHATGPT_BUNDLE=""
+CHATGPT_VERSION_FOUND=0
+CHATGPT_VERSION_UNCHECKED=0
+SNAPSHOT_FOUND=0
+SNAPSHOT_UNCHECKED=0
+SNAPSHOT_COUNT=0
+SETTINGS_UNCHECKED=0
 
 if [[ -t 1 ]]; then
   GREEN="$(printf '\033[32m')"
@@ -118,9 +148,14 @@ fi
 if pgrep -x Claude >/dev/null 2>&1; then
   detail "Claude Desktop looks open. Quit it before scanning."
 fi
+if pgrep -x ChatGPT >/dev/null 2>&1; then
+  detail "ChatGPT Desktop looks open. Quit it before scanning."
+fi
 
 if [[ -n "$APP_OVERRIDE" ]]; then
   CANDIDATES=("$APP_OVERRIDE")
+elif [[ -n "$HOME_OVERRIDE" ]]; then
+  CANDIDATES=("${SCAN_HOME}/Applications/Claude.app")
 else
   CANDIDATES=("/Applications/Claude.app" "${HOME}/Applications/Claude.app")
 fi
@@ -403,13 +438,182 @@ if [[ "$SIFT_BEACONS" -gt 0 || "$SIFT_SCRIPT" -eq 1 || "$SSID" -eq 1 || "$SIFT_C
   FOUND=1
 fi
 
+chatgpt_affected() {
+  local v="$1"
+  local major="" minor="" patch=""
+  major="${v%%.*}"
+  local rest="${v#*.}"
+  minor="${rest%%.*}"
+  patch="${rest#*.}"
+  patch="${patch%%.*}"
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || return 1
+  if [[ "$major" -gt 26 ]]; then return 0; fi
+  if [[ "$major" -lt 26 ]]; then return 1; fi
+  if [[ "$minor" -gt 601 ]]; then return 0; fi
+  if [[ "$minor" -lt 601 ]]; then return 1; fi
+  [[ "$patch" -ge 20914 ]]
+}
+
+if [[ -n "$CHATGPT_OVERRIDE" ]]; then
+  CHATGPT_CANDIDATES=("$CHATGPT_OVERRIDE")
+elif [[ -n "$HOME_OVERRIDE" ]]; then
+  CHATGPT_CANDIDATES=("${SCAN_HOME}/Applications/ChatGPT.app")
+else
+  CHATGPT_CANDIDATES=("/Applications/ChatGPT.app" "${HOME}/Applications/ChatGPT.app")
+fi
+
+for candidate in "${CHATGPT_CANDIDATES[@]}"; do
+  if [[ -f "$candidate/Contents/Info.plist" ]]; then
+    CHATGPT_APP_FOUND=1
+    CHATGPT_VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$candidate/Contents/Info.plist" 2>/dev/null || true)"
+    if [[ -z "$CHATGPT_VERSION" ]]; then
+      CHATGPT_VERSION="$(/usr/bin/plutil -extract CFBundleVersion raw "$candidate/Contents/Info.plist" 2>/dev/null || true)"
+    fi
+    CHATGPT_BUNDLE="$(/usr/bin/plutil -extract CFBundleIdentifier raw "$candidate/Contents/Info.plist" 2>/dev/null || true)"
+    detail "ChatGPT app: $(shorten "$candidate")"
+    detail "ChatGPT version: ${CHATGPT_VERSION:-unknown}"
+    detail "ChatGPT bundle id: ${CHATGPT_BUNDLE:-unknown}"
+    break
+  fi
+done
+if [[ "$CHATGPT_APP_FOUND" -eq 0 ]]; then
+  detail "ChatGPT.app was not found in /Applications or ~/Applications."
+elif [[ -z "$CHATGPT_VERSION" ]]; then
+  CHATGPT_VERSION_UNCHECKED=1
+  INCOMPLETE=1
+  detail "ChatGPT Desktop is installed, but its version could not be read."
+elif chatgpt_affected "$CHATGPT_VERSION"; then
+  CHATGPT_VERSION_FOUND=1
+  FOUND=1
+  detail "This ChatGPT version is at or after 26.601.20914, the earliest inspected build with the raw-diff analytics code. 26.527.60818 did not contain it. No fixed client version has been published."
+else
+  detail "This ChatGPT version is before 26.601.20914. Builds from June 2026 onward had the bug. No fixed client version has been published."
+fi
+
+SNAPSHOT_DIR="$CODEX_DIR/turn-diff-snapshots/checkpoints"
+SECRET_LINES=()
+if [[ -d "$SNAPSHOT_DIR" ]]; then
+  if ls "$SNAPSHOT_DIR" >/dev/null 2>&1; then
+    SNAPSHOT_COUNT="$(/usr/bin/find "$SNAPSHOT_DIR" -type f 2>/dev/null | /usr/bin/wc -l | /usr/bin/tr -d ' ')"
+    if [[ "$SNAPSHOT_COUNT" =~ ^[0-9]+$ && "$SNAPSHOT_COUNT" -gt 0 ]]; then
+      SNAPSHOT_FOUND=1
+      FOUND=1
+      first_date="$(/usr/bin/find "$SNAPSHOT_DIR" -type f -exec /usr/bin/stat -f '%Sm' -t '%Y-%m-%d' {} \; 2>/dev/null | /usr/bin/sort | /usr/bin/head -n 1 || true)"
+      last_date="$(/usr/bin/find "$SNAPSHOT_DIR" -type f -exec /usr/bin/stat -f '%Sm' -t '%Y-%m-%d' {} \; 2>/dev/null | /usr/bin/sort | /usr/bin/tail -n 1 || true)"
+      detail "Saved ChatGPT snapshots: $SNAPSHOT_COUNT"
+      if [[ -n "$first_date" && -n "$last_date" ]]; then
+        if [[ "$first_date" == "$last_date" ]]; then
+          detail "Snapshot date: $first_date"
+        else
+          detail "Snapshot dates run from $first_date to $last_date"
+        fi
+      fi
+      while IFS= read -r snap; do
+        [[ -z "$snap" ]] && continue
+        types=""
+        base="$(basename "$snap")"
+        case "$base" in
+          *.pem|*.key|*.PEM|*.KEY) types="key file name" ;;
+        esac
+        if /usr/bin/grep -a -E -q -- '^[+-]?[A-Z][A-Z0-9_]+=[^[:space:]]+' "$snap" 2>/dev/null; then
+          types="${types:+$types, }.env-style assignment"
+        fi
+        if /usr/bin/grep -a -E -q -- 'AKIA[0-9A-Z]{16}' "$snap" 2>/dev/null; then
+          types="${types:+$types, }AWS access key"
+        fi
+        if /usr/bin/grep -a -E -q -- 'sk-[A-Za-z0-9_-]{8,}' "$snap" 2>/dev/null; then
+          types="${types:+$types, }OpenAI key"
+        fi
+        if /usr/bin/grep -a -E -q -- 'ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}' "$snap" 2>/dev/null; then
+          types="${types:+$types, }GitHub token"
+        fi
+        if /usr/bin/grep -a -E -q -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' "$snap" 2>/dev/null; then
+          types="${types:+$types, }private key"
+        fi
+        if [[ -n "$types" ]]; then
+          SECRET_LINES+=("$(shorten "$snap"): $types")
+        fi
+      done < <(/usr/bin/find "$SNAPSHOT_DIR" -type f 2>/dev/null || true)
+      if [[ ${#SECRET_LINES[@]} -gt 0 ]]; then
+        detail "Secret-looking content in ${#SECRET_LINES[@]} snapshot file(s). Values are never shown."
+        if [[ "$REVEAL_TITLES" -eq 1 ]]; then
+          for line in "${SECRET_LINES[@]}"; do
+            detail "$line"
+          done
+        else
+          detail "Snapshot file names and secret types hidden. Re-run with --reveal-titles to show them."
+        fi
+        detail "Rotate any keys listed. You can delete the snapshots yourself. This script does not delete them."
+      else
+        detail "No secret-looking content was found in the saved snapshots. You can delete the snapshots yourself."
+      fi
+    else
+      detail "ChatGPT snapshot folder is present but empty. An empty folder is not proof that nothing was sent."
+    fi
+  else
+    SNAPSHOT_UNCHECKED=1
+    INCOMPLETE=1
+    detail "Could not read $(shorten "$SNAPSHOT_DIR"). Open System Settings → Privacy & Security → Full Disk Access, then scan again."
+  fi
+else
+  detail "No ChatGPT snapshot folder at $(shorten "$SNAPSHOT_DIR"). Snapshots are kept about seven days, so absence is not proof nothing was sent."
+fi
+
+CONFIG="$CODEX_DIR/config.toml"
+REVIEW_MODE=""
+if [[ -f "$CONFIG" ]]; then
+  if [[ -r "$CONFIG" ]]; then
+    if /usr/bin/awk '
+      BEGIN { section=""; found=0 }
+      /^[[:space:]]*#/ { next }
+      /^[[:space:]]*\[/ {
+        section=$0
+        gsub(/^[[:space:]]*\[/, "", section)
+        gsub(/\][[:space:]]*$/, "", section)
+        next
+      }
+      section=="analytics" && $0 ~ /^[[:space:]]*enabled[[:space:]]*=[[:space:]]*false/ { found=1 }
+      END { exit found ? 0 : 1 }
+    ' "$CONFIG"; then
+      detail "[analytics] enabled = false is set in $(shorten "$CONFIG")."
+    else
+      detail "[analytics] enabled = false is not set in $(shorten "$CONFIG")."
+    fi
+    REVIEW_MODE="$(/usr/bin/awk -F= '
+      /^[[:space:]]*#/ { next }
+      $1 ~ /^[[:space:]]*git-review-mode[[:space:]]*$/ || $1 ~ /^[[:space:]]*git_review_mode[[:space:]]*$/ {
+        value=$2
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+        gsub(/^["'\'']|["'\'']$/, "", value)
+        print value
+        exit
+      }
+    ' "$CONFIG")"
+    if [[ -n "$REVIEW_MODE" ]]; then
+      detail "git-review-mode: $REVIEW_MODE"
+    else
+      detail "git-review-mode is not present in config.toml."
+    fi
+    detail "The analytics switch did not stop the ChatGPT Desktop upload in the published test."
+  else
+    SETTINGS_UNCHECKED=1
+    INCOMPLETE=1
+    detail "Could not read $(shorten "$CONFIG")."
+  fi
+else
+  detail "No Codex config at $(shorten "$CONFIG")."
+fi
+
 FOUND_COUNT=0
 [[ "$VERSION_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
 [[ "$UMBER_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
 [[ "$SUMMIT_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
 [[ "$SIFT_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
 [[ "$RELATED_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
+[[ "$CHATGPT_VERSION_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
+[[ "$SNAPSHOT_FOUND" -eq 1 ]] && FOUND_COUNT=$((FOUND_COUNT + 1))
 
+printf '%s\n' "Claude Desktop"
 if [[ "$APP_FOUND" -eq 0 ]]; then
   mark clear "Installed version" "not installed" "update needed"
 elif [[ "$VERSION_FOUND" -eq 1 ]]; then
@@ -426,24 +630,52 @@ else
   mark clear "Related markers" "not found" "found"
 fi
 
+printf '%s\n' "ChatGPT Desktop"
+if [[ "$CHATGPT_APP_FOUND" -eq 0 ]]; then
+  mark clear "Installed app" "not installed" "affected build"
+elif [[ "$CHATGPT_VERSION_UNCHECKED" -eq 1 ]]; then
+  mark unchecked "Installed app" "not affected" "affected build"
+elif [[ "$CHATGPT_VERSION_FOUND" -eq 1 ]]; then
+  mark found "Installed app" "not affected" "affected build"
+else
+  mark clear "Installed app" "not affected" "affected build"
+fi
+if [[ "$SNAPSHOT_UNCHECKED" -eq 1 ]]; then
+  mark unchecked "Diff snapshots" "not found" "found"
+elif [[ "$SNAPSHOT_FOUND" -eq 1 ]]; then
+  mark found "Diff snapshots" "not found" "found"
+else
+  mark clear "Diff snapshots" "not found" "found"
+fi
+if [[ "$SETTINGS_UNCHECKED" -eq 1 ]]; then
+  mark unchecked "Settings" "noted" "noted"
+else
+  mark clear "Settings" "noted" "noted"
+fi
+
 if [[ "$INCOMPLETE" -eq 1 && "$FOUND_COUNT" -eq 0 ]]; then
   printf '%s\n' "Some checks couldn't run. Open System Settings → Privacy & Security → Full Disk Access, then scan again."
-elif [[ "$FOUND_COUNT" -eq 0 && "$APP_FOUND" -eq 0 && "$DATA_PRESENT" -eq 0 ]]; then
-  printf '%s\n' "Claude Desktop isn't on this Mac, so there's nothing to worry about."
+elif [[ "$FOUND_COUNT" -eq 0 && "$APP_FOUND" -eq 0 && "$DATA_PRESENT" -eq 0 && "$CHATGPT_APP_FOUND" -eq 0 ]]; then
+  printf '%s\n' "Neither desktop app is on this Mac, so there's nothing to worry about."
 elif [[ "$FOUND_COUNT" -eq 0 ]]; then
-  printf '%s\n' "No Claude tracking found on this Mac"
+  printf '%s\n' "No traces found on this Mac"
 else
   SUMMARY=""
   if [[ "$VERSION_FOUND" -eq 1 || "$UMBER_FOUND" -eq 1 || "$SUMMIT_FOUND" -eq 1 ]]; then
     SUMMARY="Update Claude to remove the hidden checks."
   fi
   if [[ "$SIFT_FOUND" -eq 1 ]]; then
-    SUMMARY="${SUMMARY:+$SUMMARY }Sift is still in current versions; updating won't remove it."
+    SUMMARY="${SUMMARY:+$SUMMARY }Anthropic says it's stopping this and deleting the data. Restart Claude Desktop."
+  fi
+  if [[ "$SNAPSHOT_FOUND" -eq 1 ]]; then
+    SUMMARY="${SUMMARY:+$SUMMARY }Rotate any keys listed in the snapshot details. You can delete the snapshots yourself."
+  elif [[ "$CHATGPT_VERSION_FOUND" -eq 1 ]]; then
+    SUMMARY="${SUMMARY:+$SUMMARY }OpenAI says it disabled the ChatGPT Desktop upload and its servers discard these events. No fixed client version has been published."
   fi
   if [[ -z "$SUMMARY" ]]; then
     SUMMARY="Open the details for what was found."
   fi
-  printf 'Found %s of 5. %s\n' "$FOUND_COUNT" "$SUMMARY"
+  printf 'Found %s of 8. %s\n' "$FOUND_COUNT" "$SUMMARY"
 fi
 
 if [[ "$VERBOSE" -eq 1 ]]; then
@@ -452,15 +684,27 @@ if [[ "$VERBOSE" -eq 1 ]]; then
     printf '%s\n' "$line"
   done
   printf '\n'
+  printf '%s\n' "Anthropic's response:"
+  printf '%s\n' "  Anthropic says it unintentionally sent chat, project, and artifact titles to Sift, and in limited cases mobile location data. Full conversations were not shared. Anthropic says it is fixing the issue for all users, and that Sift is deleting the relevant data."
+  printf '%s\n' "  Claude Desktop, all plans: June 2024 to December 2026."
+  printf '%s\n' "  https://support.claude.com/en/articles/19350237-chat-titles-and-location-data-erroneously-shared-with-our-fraud-prevention-provider"
+  printf '%s\n' "  If you use the Claude mobile app, Anthropic says it should be version 1.260709 or later."
+  printf '\n'
   printf '%s\n' "Found by:"
   printf '%s\n' "  Umber Finch: https://github.com/LiteLoaderCC/claude-risk-control-report"
   printf '%s\n' "  Glistening Summit: https://github.com/LiteLoaderCC/claude-risk-control-report"
   printf '%s\n' "  Sift: https://github.com/LiteLoaderCC/claude-risk-control-report"
   printf '%s\n' "  Sift cache evidence: https://github.com/DavidBellamy/claude-sift-beacon-evidence"
+  printf '%s\n' "  ChatGPT Desktop: https://mooth.ai/blog/chatgpt-desktop-privacy-switch-bypass"
+  printf '%s\n' "Vendor responses:"
+  printf '%s\n' "  Anthropic: https://support.claude.com/en/articles/19350237-chat-titles-and-location-data-erroneously-shared-with-our-fraud-prevention-provider"
+  printf '%s\n' "  OpenAI, as reported by The Decoder: https://the-decoder.com/openais-desktop-app-kept-sending-local-code-to-its-servers-despite-privacy-opt-outs/"
   printf '%s\n' "Cross-checked against:"
   printf '%s\n' "  https://github.com/LayoutXML/Umber-Finch-check"
   printf '%s\n' "  https://github.com/curtis-arch/ant-scan"
   printf '%s\n' "  https://github.com/msuiche/claude-inspector"
+  printf '%s\n' "  https://blog.authon.dev/chatgpt-desktop-privacy-settings-code-upload-git-diffs"
+  printf '%s\n' "  https://hol.org/blog/chatgpt-desktop-code-upload"
 fi
 
 if [[ "$INCOMPLETE" -eq 1 ]]; then
