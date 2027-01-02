@@ -110,7 +110,7 @@ struct ContentView: View {
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text("See whether your AI desktop apps phoned home.")
+            Text("See whether your AI desktop apps left traces on this Mac.")
                 .font(.title.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
@@ -183,7 +183,7 @@ struct ContentView: View {
             if foundCount > 0 { return "Found \(foundCount) of \(rows.count)" }
             if unchecked { return "Some checks couldn't run" }
             if neitherInstalled { return "Neither desktop app is on this Mac, so there's nothing to worry about." }
-            return "No phone-home traces found on this Mac"
+            return "No traces found on this Mac"
         }()
         let subtitle: String = {
             if foundCount > 0 { return nextStep(rows) }

@@ -18,7 +18,7 @@ CODEX_OVERRIDE=""
 HOME_OVERRIDE=""
 
 usage() {
-  printf '%s\n' "Usage: phone-home.sh [--verbose] [--reveal-titles] [--data-dir PATH] [--log-dir PATH] [--app PATH]"
+  printf '%s\n' "Usage: tattlebug.sh [--verbose] [--reveal-titles] [--data-dir PATH] [--log-dir PATH] [--app PATH]"
   printf '%s\n' "Quit Claude Desktop and ChatGPT Desktop before scanning. Exit codes:"
   printf '%s\n' "  0  scan finished, no named traces found"
   printf '%s\n' "  1  scan finished, at least one named trace found"
@@ -658,7 +658,7 @@ if [[ "$INCOMPLETE" -eq 1 && "$FOUND_COUNT" -eq 0 ]]; then
 elif [[ "$FOUND_COUNT" -eq 0 && "$APP_FOUND" -eq 0 && "$DATA_PRESENT" -eq 0 && "$CHATGPT_APP_FOUND" -eq 0 ]]; then
   printf '%s\n' "Neither desktop app is on this Mac, so there's nothing to worry about."
 elif [[ "$FOUND_COUNT" -eq 0 ]]; then
-  printf '%s\n' "No phone-home traces found on this Mac"
+  printf '%s\n' "No traces found on this Mac"
 else
   SUMMARY=""
   if [[ "$VERSION_FOUND" -eq 1 || "$UMBER_FOUND" -eq 1 || "$SUMMIT_FOUND" -eq 1 ]]; then

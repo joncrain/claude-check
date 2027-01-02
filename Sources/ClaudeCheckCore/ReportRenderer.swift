@@ -3,7 +3,7 @@ import Foundation
 public enum ReportRenderer {
     public static func markdown(_ report: ScanReport, includeTitles: Bool) -> String {
         var lines: [String] = []
-        lines.append("# Phone Home local check")
+        lines.append("# Tattlebug local check")
         lines.append("")
         lines.append("This report was produced offline. It does not include account IDs, cookie values, fingerprint hashes, or secret values.")
         if includeTitles {

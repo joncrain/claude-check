@@ -1,8 +1,8 @@
-# Phone Home
+# Tattlebug
 
-A read-only macOS app and matching `phone-home.sh` script that look for traces of AI desktop apps phoning home.
+A read-only macOS app and matching `tattlebug.sh` script that look for traces left by AI desktop apps.
 
-![Phone Home before a scan](docs/images/hero.png)
+![Tattlebug before a scan](docs/images/hero.png)
 
 The screenshots below use fixture data only. They do not contain a real chat title, account ID, session ID, cookie, or secret value.
 
@@ -18,9 +18,9 @@ The app is a double-click checker for people who do not want to run a command-li
 
 **Quit Claude Desktop and ChatGPT Desktop before scanning.** Cache, local storage, and snapshot files can be locked or mid-write while those apps are open.
 
-Before a scan, the app shows a Scan button and the tagline **See whether your AI desktop apps phoned home.** After a scan, one verdict covers both apps. Results are grouped into a **Claude Desktop** section and a **ChatGPT Desktop** section. A section whose checks are all green collapses to a single summary line. Each check is one row with a symbol, a short description, and the words **Not found**, **Not installed**, **Found**, **Up to date**, **Update needed**, **Affected build**, **Noted**, or **Couldn't check**. Red means found. Orange means the check could not run. Not installed is green. Open a row for the explanation, evidence, and a **Found by** line. Chat titles and snapshot secret file names stay hidden until you reveal them. Secret values are never shown. Export is in the toolbar and the File menu. Credits, also under Help → About the Research, lists the discovery reports, vendor responses, and the command-line checkers this app cross-checked against.
+Before a scan, the app shows a Scan button and the tagline **See whether your AI desktop apps left traces on this Mac.** After a scan, one verdict covers both apps. Results are grouped into a **Claude Desktop** section and a **ChatGPT Desktop** section. A section whose checks are all green collapses to a single summary line. Each check is one row with a symbol, a short description, and the words **Not found**, **Not installed**, **Found**, **Up to date**, **Update needed**, **Affected build**, **Noted**, or **Couldn't check**. Red means found. Orange means the check could not run. Not installed is green. Open a row for the explanation, evidence, and a **Found by** line. Chat titles and snapshot secret file names stay hidden until you reveal them. Secret values are never shown. Export is in the toolbar and the File menu. Credits, also under Help → About the Research, lists the discovery reports, vendor responses, and the command-line checkers this app cross-checked against.
 
-The display name and bundle name live in `Config/AppIdentity.sh`. The current name is Phone Home. The build script writes those values into the app and into `Sources/ClaudeCheck/AppIdentity.swift`.
+The display name and bundle name live in `Config/AppIdentity.sh`. The current name is Tattlebug. The build script writes those values into the app and into `Sources/ClaudeCheck/AppIdentity.swift`.
 
 ## What it checks
 
@@ -78,11 +78,11 @@ Looks for:
 - the `__ssid` cookie, reported only as present or absent
 - beacon dates, counts, and whether a beacon carried an account-ID field or a chat address
 
-Chat titles from the `t=` parameter stay hidden until you reveal them in the app or pass `--reveal-titles` to `phone-home.sh`. Account IDs, cookie values, and fingerprint hashes are never displayed.
+Chat titles from the `t=` parameter stay hidden until you reveal them in the app or pass `--reveal-titles` to `tattlebug.sh`. Account IDs, cookie values, and fingerprint hashes are never displayed.
 
 Anthropic's response, from [Chat titles and location data erroneously shared with our fraud prevention provider](https://support.claude.com/en/articles/19350237-chat-titles-and-location-data-erroneously-shared-with-our-fraud-prevention-provider): Anthropic says it unintentionally sent chat, project, and artifact titles to Sift, and in limited cases mobile location data. Full conversations were not shared. Anthropic says it is fixing the issue for all users, and that Sift is deleting the relevant data. Claude Desktop, all plans, was affected from June 2024 to December 2026. The Sift next step is: Anthropic says it's stopping this and deleting the data. Restart Claude Desktop. The article says Anthropic is fixing the issue; this checker does not claim the fix is complete.
 
-If you use the Claude mobile app, Anthropic says it should be version 1.260709 or later. Phone Home cannot see phones, so that note is informational and is not a check.
+If you use the Claude mobile app, Anthropic says it should be version 1.260709 or later. Tattlebug cannot see phones, so that note is informational and is not a check.
 
 #### Related named components
 
@@ -107,7 +107,7 @@ Authon, citing the openai/codex#71902 follow-up, reports that the raw-diff analy
 
 Looks under `~/.codex/turn-diff-snapshots/checkpoints/`. Mooth says those snapshots were kept for about seven days. Any saved file is a finding. The row reports the count and date range. An empty or missing folder is not proof that nothing was sent, because older snapshots are pruned.
 
-The checker scans those files locally for secret-looking content: `.env`-style `KEY=value` lines, AWS `AKIA` keys, OpenAI `sk-` keys, GitHub `ghp_` / `github_pat_` tokens, private key headers, and `*.pem` / `*.key` file names. It never displays secret values. File names and secret types stay hidden until you reveal them, the same way chat titles do. If keys are listed, rotate them. You can delete the snapshots yourself. Phone Home never deletes anything.
+The checker scans those files locally for secret-looking content: `.env`-style `KEY=value` lines, AWS `AKIA` keys, OpenAI `sk-` keys, GitHub `ghp_` / `github_pat_` tokens, private key headers, and `*.pem` / `*.key` file names. It never displays secret values. File names and secret types stay hidden until you reveal them, the same way chat titles do. If keys are listed, rotate them. You can delete the snapshots yourself. Tattlebug never deletes anything.
 
 #### Settings
 
@@ -129,12 +129,12 @@ If macOS blocks `~/Library/Application Support/Claude` or `~/.codex`, the app ex
 
 ## Build and run
 
-Requires macOS 13.0 or later and Xcode or the Swift toolchain. The app, tests, build scripts, and `phone-home.sh` use Swift and built-in macOS tools only.
+Requires macOS 13.0 or later and Xcode or the Swift toolchain. The app, tests, build scripts, and `tattlebug.sh` use Swift and built-in macOS tools only.
 
 ```bash
 swift test
 ./Scripts/build-app.sh
-open PhoneHome.app
+open Tattlebug.app
 ```
 
 `Scripts/build-app.sh` builds a universal `arm64` and `x86_64` app with an explicit minimum of macOS 13.0, then ad-hoc signs it with `codesign --sign -`. That is enough to launch a local build. It is not a Developer ID signature and it is not notarized.
@@ -142,14 +142,14 @@ open PhoneHome.app
 To share the app, zip the bundle so it stays intact:
 
 ```bash
-ditto -c -k --keepParent PhoneHome.app PhoneHome.zip
+ditto -c -k --keepParent Tattlebug.app Tattlebug.zip
 ```
 
-The app name is Phone Home. If that ever changes, edit `Config/AppIdentity.sh` and rebuild.
+The app name is Tattlebug. If that ever changes, edit `Config/AppIdentity.sh` and rebuild.
 
 To distribute outside this Mac you would:
 
-1. Sign with a Developer ID Application certificate: `codesign --force --options runtime --sign "Developer ID Application: …" PhoneHome.app`
+1. Sign with a Developer ID Application certificate: `codesign --force --options runtime --sign "Developer ID Application: …" Tattlebug.app`
 2. Submit with `xcrun notarytool submit` and staple with `xcrun stapler staple`
 
 This project does not do that.
@@ -157,13 +157,13 @@ This project does not do that.
 ### Terminal
 
 ```bash
-./phone-home.sh
-./phone-home.sh --verbose
-./phone-home.sh --reveal-titles
-./phone-home.sh --data-dir "/path/to/Claude" --log-dir "/path/to/Logs/Claude" --app "/path/to/Claude.app"
+./tattlebug.sh
+./tattlebug.sh --verbose
+./tattlebug.sh --reveal-titles
+./tattlebug.sh --data-dir "/path/to/Claude" --log-dir "/path/to/Logs/Claude" --app "/path/to/Claude.app"
 ```
 
-By default `phone-home.sh` prints one line per check, such as `✅ Umber Finch: not found` or `❌ Diff snapshots: found`, then a summary line. `--verbose` adds the evidence details, Anthropic's Sift response, the mobile version note, and the research links. `phone-home.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`, `find`, `awk`, `stat`). Exit codes:
+By default `tattlebug.sh` prints one line per check, such as `✅ Umber Finch: not found` or `❌ Diff snapshots: found`, then a summary line. `--verbose` adds the evidence details, Anthropic's Sift response, the mobile version note, and the research links. `tattlebug.sh` uses built-in macOS tools only (`zsh`, `plutil`, `grep`, `strings`, `sqlite3`, `pgrep`, `perl`, `find`, `awk`, `stat`). Exit codes:
 
 - `0` — scan finished, no named traces found. A Mac with neither desktop app and no leftover data is also `0`.
 - `1` — scan finished, at least one named trace found
@@ -175,7 +175,7 @@ If Claude Desktop is not installed and its data folder is absent, the Claude row
 
 ```bash
 swift test
-shellcheck -x -P . phone-home.sh Scripts/build-app.sh Scripts/sync-identity.sh Config/AppIdentity.sh
+shellcheck -x -P . tattlebug.sh Scripts/build-app.sh Scripts/sync-identity.sh Config/AppIdentity.sh
 ```
 
 Unit tests cover version-range logic, Chromium cache parsing, Umber Finch record parsing, log parsing, asar header lookup, report redaction, the not-installed and leftover-data cases, and the ChatGPT install, snapshot, secret-type, and settings checks. Cache and snapshot fixtures are synthetic and use obviously fake values.
